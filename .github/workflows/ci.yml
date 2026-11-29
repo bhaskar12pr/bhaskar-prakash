@@ -1,0 +1,35 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        python: ["3.10", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install simulators
+        run: sudo apt-get update && sudo apt-get install -y iverilog verilator
+      - name: Install package
+        run: pip install -e ".[dev]"
+      - name: Lint
+        run: make lint
+      - name: Regression
+        run: python -m pytest -n auto
+      - name: Generate register outputs
+        run: make regs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: results-py${{ matrix.python }}
+          path: |
+            sim_build/**/results.xml
+            sim_build/**/fifo_coverage.xml
+            build/regs

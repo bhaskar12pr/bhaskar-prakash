@@ -1,0 +1,41 @@
+// Register map for rtl/axil_timer.v. This is the single source of truth:
+//   * the Python register model (python_for_soc_verification.regmodel) reads it,
+//   * PeakRDL generates C headers, HTML docs, a UVM RAL model and a
+//     reference register block from it (`make regs`).
+addrmap soc_timer {
+    name = "SoC timer";
+    desc = "AXI4-Lite timer with compare-match interrupt.";
+    default regwidth    = 32;
+    default accesswidth = 32;
+
+    reg {
+        name = "Identification";
+        field { sw = r; hw = na; desc = "Constant IP identifier."; } VALUE[31:0] = 32'h50C0_0001;
+    } ID @ 0x00;
+
+    reg {
+        name = "Control";
+        field { sw = rw; hw = r; desc = "Counter enable."; } EN[0:0] = 0;
+        field { sw = rw; hw = r; desc = "Interrupt enable."; } IRQ_EN[1:1] = 0;
+    } CTRL @ 0x04;
+
+    reg {
+        name = "Scratch";
+        field { sw = rw; hw = na; } VALUE[31:0] = 0;
+    } SCRATCH @ 0x08;
+
+    reg {
+        name = "Compare";
+        field { sw = rw; hw = r; desc = "COUNT wraps to 0 and STATUS.MATCH sets when COUNT == VALUE."; } VALUE[31:0] = 32'h100;
+    } COMPARE @ 0x0C;
+
+    reg {
+        name = "Count";
+        field { sw = r; hw = w; desc = "Current counter value."; } VALUE[31:0] = 0;
+    } COUNT @ 0x10;
+
+    reg {
+        name = "Status";
+        field { sw = rw; hw = na; onwrite = woclr; hwset; desc = "Compare match. Write 1 to clear."; } MATCH[0:0] = 0;
+    } STATUS @ 0x14;
+};
