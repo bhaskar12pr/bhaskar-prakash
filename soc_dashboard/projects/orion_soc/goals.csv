@@ -1,0 +1,10 @@
+owner,goal,progress,due,status,note
+Asha,Close DDR ECC verification plan,60,2026-12-09,at_risk,Double-bit ECC blocked on RTL fix
+Asha,Mentor Elif on DDR PHY training,70,2026-12-31,on_track,
+Ben,PCIe Gen4 link training sign-off,45,2026-12-01,at_risk,LTSSM recovery hangs
+Ben,USB3 LPM coverage to 95%,85,2026-12-09,on_track,
+Chen,Coherency stress suite,100,2026-11-16,done,
+Chen,Learn emulation flow,50,2026-12-21,on_track,
+Dana,Secure boot verification,90,2026-12-03,on_track,
+Elif,u_ddr1 regression green,40,2026-11-28,at_risk,
+Elif,Formal for DDR refresh FSM,20,2026-11-18,on_track,

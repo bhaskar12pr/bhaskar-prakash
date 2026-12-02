@@ -124,7 +124,8 @@ python3 socdash.py build --data projects/orion_soc --out orion.html
 
 Each project folder holds the files below. `owners.csv`, `owner_targets.csv`,
 `testplan_history.csv`, `gates.csv`, `triage.csv`, `worklog.csv`,
-`engineer_activity.csv` and `members.csv` are optional; without
+`engineer_activity.csv`, `members.csv`, `goals.csv`, `blockers.csv`, `leave.csv` and
+`pulse.csv` are optional; without
 them the views that need them are hidden (gates still show what the data can decide).
 
 ### `regression_runs.csv` — one row per simulation
@@ -295,6 +296,28 @@ scorecards** in Team health, one card per person in name order:
 The cards are there to see each person's own trend and to support them, not to rank people
 against each other.
 
+### Engineer tracking files (all optional)
+
+| File | Columns | Shown on the team page |
+|---|---|---|
+| `goals.csv` | `owner, goal, progress` (0–100), `due`, `status` (`on_track`, `at_risk`, `done`, `dropped`), `note` | Progress bars; overdue when past due and not done |
+| `blockers.csv` | `owner, reason, start, end` (empty while still blocked), `note` | Days blocked per week, ongoing blockers with their age |
+| `leave.csv` | `owner, start, end, note` | Weekdays on leave per week, on leave now, upcoming leave |
+| `pulse.csv` | `week_end, owner, workload, blockers, confidence` (each 1–5) | The person's weekly pulse, and the team average in the Team view |
+
+Extra optional columns: `bugs.csv` takes `reporter` and `resolution` (`valid`, `rejected`,
+`duplicate`) for **bugs they filed**; `engineer_activity.csv` takes `coverage_gained`
+(coverage points their tests added, from test grading), `reviews_given` and
+`review_wait_hours` (average hours their merge requests waited for review). In
+`members.csv`, skills can carry a level, `UVM:3; formal:2` (1 learning, 2 independent,
+3 expert), which fills the **skills matrix**.
+
+**Team page options**: **Team** shows everyone at a glance (orderable by name, open work,
+blocked or on leave, or distance from target), the skills matrix with single-person skills
+called out, and the team's average pulse. **Weeks** switches charts between 4, 8 and 12
+weeks; **Activity** turns measures on or off; both are remembered in your browser only.
+**Copy summary** copies the person's numbers as plain text for one-to-one notes.
+
 ### `members.csv` (optional)
 
 ```csv
@@ -358,6 +381,7 @@ milestones, criteria, file names and settings.
 | `settings.gate_risk_days` | a gate not done and due within this many days (or overdue) is at risk | 7 |
 | `settings.scorecard_weeks` | weeks summed on each engineer scorecard | 4 |
 | `settings.sparkline_weeks` | weeks in each scorecard's line | 8 |
+| `settings.member_weeks` | most weeks the team page can show | 12 |
 | `settings.overload_factor` | flag a person whose open work is this many times the team average | 1.5 |
 | `gates` | the milestone gates and their order | the 7 gates above |
 | `subsystems` | group blocks into subsystems when the regression CSV has no `subsystem` column | none |

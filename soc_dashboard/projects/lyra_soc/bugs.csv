@@ -1,48 +1,48 @@
-id,title,block,severity,status,opened,closed
-LY-40,gpu core issue found in early bring-up,gpu_core,S2,closed,2026-10-02,2026-10-23
-LY-41,gpu core issue found in early bring-up,gpu_core,S3,closed,2026-10-20,2026-11-11
-LY-42,gpu core issue found in early bring-up,gpu_core,S3,closed,2026-09-22,2026-09-28
-LY-43,pmu issue found in early bring-up,pmu,S3,closed,2026-09-25,2026-10-18
-LY-44,gpu core issue found in early bring-up,gpu_core,S3,closed,2026-09-22,2026-09-27
-LY-45,cpu cluster issue found in early bring-up,cpu_cluster,S4,closed,2026-09-03,2026-09-15
-LY-46,pmu issue found in early bring-up,pmu,S3,closed,2026-10-07,2026-10-16
-LY-47,pmu issue found in early bring-up,pmu,S3,closed,2026-09-15,2026-09-20
-LY-48,mipi csi issue found in early bring-up,mipi_csi,S3,closed,2026-09-30,2026-10-07
-LY-49,mipi csi issue found in early bring-up,mipi_csi,S3,closed,2026-10-09,2026-10-30
-LY-50,lpddr5 ctrl issue found in early bring-up,lpddr5_ctrl,S2,closed,2026-09-21,2026-10-08
-LY-51,isp pipeline issue found in early bring-up,isp_pipeline,S3,closed,2026-09-16,2026-10-04
-LY-52,cpu cluster issue found in early bring-up,cpu_cluster,S3,closed,2026-10-06,2026-10-17
-LY-53,pmu issue found in early bring-up,pmu,S2,closed,2026-10-06,2026-10-29
-LY-54,isp pipeline issue found in early bring-up,isp_pipeline,S3,closed,2026-10-15,2026-11-07
-LY-55,isp pipeline issue found in early bring-up,isp_pipeline,S2,closed,2026-09-04,2026-09-15
-LY-56,isp pipeline issue found in early bring-up,isp_pipeline,S3,closed,2026-09-11,2026-10-05
-LY-57,isp pipeline issue found in early bring-up,isp_pipeline,S2,closed,2026-09-15,2026-09-19
-LY-58,gpu core issue found in early bring-up,gpu_core,S4,closed,2026-09-10,2026-09-27
-LY-59,gpu core issue found in early bring-up,gpu_core,S2,closed,2026-10-22,2026-11-10
-LY-60,cpu cluster issue found in early bring-up,cpu_cluster,S2,closed,2026-10-09,2026-10-17
-LY-61,lpddr5 ctrl issue found in early bring-up,lpddr5_ctrl,S3,closed,2026-09-14,2026-09-25
-LY-62,isp pipeline issue found in early bring-up,isp_pipeline,S3,closed,2026-10-10,2026-10-28
-LY-63,gpu core issue found in early bring-up,gpu_core,S2,closed,2026-09-03,2026-09-21
-LY-64,lpddr5 ctrl issue found in early bring-up,lpddr5_ctrl,S4,closed,2026-09-26,2026-10-21
-LY-65,gpu core issue found in early bring-up,gpu_core,S3,closed,2026-10-06,2026-10-21
-LY-66,gpu core issue found in early bring-up,gpu_core,S3,closed,2026-10-23,2026-10-30
-LY-67,gpu core issue found in early bring-up,gpu_core,S3,closed,2026-09-20,2026-10-01
-LY-68,mipi csi issue found in early bring-up,mipi_csi,S3,closed,2026-10-23,2026-11-13
-LY-69,mipi csi issue found in early bring-up,mipi_csi,S3,closed,2026-10-08,2026-10-20
-LY-70,mipi csi issue found in early bring-up,mipi_csi,S2,closed,2026-10-20,2026-10-29
-LY-71,gpu core issue found in early bring-up,gpu_core,S3,closed,2026-10-14,2026-10-31
-LY-72,mipi csi issue found in early bring-up,mipi_csi,S4,closed,2026-09-29,2026-10-19
-LY-73,pmu issue found in early bring-up,pmu,S3,closed,2026-09-26,2026-10-19
-LY-74,mipi csi issue found in early bring-up,mipi_csi,S2,closed,2026-10-04,2026-10-26
-LY-75,lpddr5 ctrl issue found in early bring-up,lpddr5_ctrl,S3,closed,2026-10-13,2026-10-26
-LY-76,mipi csi issue found in early bring-up,mipi_csi,S3,closed,2026-09-23,2026-09-27
-LY-77,lpddr5 ctrl issue found in early bring-up,lpddr5_ctrl,S4,closed,2026-10-18,2026-11-06
-LY-78,cpu cluster issue found in early bring-up,cpu_cluster,S4,closed,2026-09-30,2026-10-21
-LY-79,lpddr5 ctrl issue found in early bring-up,lpddr5_ctrl,S3,closed,2026-09-30,2026-10-04
-LY-201,Compute dispatch hangs when workgroup size is 1024,gpu_core,S2,open,2026-11-16,
-LY-202,Link ECC syndrome dropped during DVFSC switch,lpddr5_ctrl,S2,fixed,2026-11-13,
-LY-203,HDR merge clips highlights one LSB early,isp_pipeline,S3,open,2026-11-17,
-LY-204,MMU fault address register misses upper bits,gpu_core,S3,open,2026-11-18,
-LY-205,Wakeup source status bits not sticky as documented,pmu,S4,open,2026-11-19,
-LY-206,Secure world entry leaks non-secure cache lines,cpu_cluster,S1,closed,2026-10-26,2026-11-12
-LY-207,"Lane deskew fails with 4-lane, 2.5 Gbps",mipi_csi,S2,closed,2026-11-02,2026-11-10
+id,title,block,severity,status,opened,closed,reporter,resolution
+LY-40,gpu core issue found in early bring-up,gpu_core,S2,closed,2026-10-02,2026-10-23,Farah,valid
+LY-41,gpu core issue found in early bring-up,gpu_core,S3,closed,2026-10-20,2026-11-11,Hana,valid
+LY-42,gpu core issue found in early bring-up,gpu_core,S3,closed,2026-09-22,2026-09-28,Gus,valid
+LY-43,pmu issue found in early bring-up,pmu,S3,closed,2026-09-25,2026-10-18,Hana,valid
+LY-44,gpu core issue found in early bring-up,gpu_core,S3,closed,2026-09-22,2026-09-27,Farah,valid
+LY-45,cpu cluster issue found in early bring-up,cpu_cluster,S4,closed,2026-09-03,2026-09-15,Farah,valid
+LY-46,pmu issue found in early bring-up,pmu,S3,closed,2026-10-07,2026-10-16,Farah,valid
+LY-47,pmu issue found in early bring-up,pmu,S3,closed,2026-09-15,2026-09-20,Gus,valid
+LY-48,mipi csi issue found in early bring-up,mipi_csi,S3,closed,2026-09-30,2026-10-07,Farah,valid
+LY-49,mipi csi issue found in early bring-up,mipi_csi,S3,closed,2026-10-09,2026-10-30,Farah,valid
+LY-50,lpddr5 ctrl issue found in early bring-up,lpddr5_ctrl,S2,closed,2026-09-21,2026-10-08,Hana,valid
+LY-51,isp pipeline issue found in early bring-up,isp_pipeline,S3,closed,2026-09-16,2026-10-04,Farah,valid
+LY-52,cpu cluster issue found in early bring-up,cpu_cluster,S3,closed,2026-10-06,2026-10-17,Farah,rejected
+LY-53,pmu issue found in early bring-up,pmu,S2,closed,2026-10-06,2026-10-29,Hana,valid
+LY-54,isp pipeline issue found in early bring-up,isp_pipeline,S3,closed,2026-10-15,2026-11-07,Farah,valid
+LY-55,isp pipeline issue found in early bring-up,isp_pipeline,S2,closed,2026-09-04,2026-09-15,Gus,valid
+LY-56,isp pipeline issue found in early bring-up,isp_pipeline,S3,closed,2026-09-11,2026-10-05,Hana,rejected
+LY-57,isp pipeline issue found in early bring-up,isp_pipeline,S2,closed,2026-09-15,2026-09-19,Farah,duplicate
+LY-58,gpu core issue found in early bring-up,gpu_core,S4,closed,2026-09-10,2026-09-27,Hana,valid
+LY-59,gpu core issue found in early bring-up,gpu_core,S2,closed,2026-10-22,2026-11-10,Farah,valid
+LY-60,cpu cluster issue found in early bring-up,cpu_cluster,S2,closed,2026-10-09,2026-10-17,Hana,valid
+LY-61,lpddr5 ctrl issue found in early bring-up,lpddr5_ctrl,S3,closed,2026-09-14,2026-09-25,Gus,valid
+LY-62,isp pipeline issue found in early bring-up,isp_pipeline,S3,closed,2026-10-10,2026-10-28,Farah,valid
+LY-63,gpu core issue found in early bring-up,gpu_core,S2,closed,2026-09-03,2026-09-21,Hana,valid
+LY-64,lpddr5 ctrl issue found in early bring-up,lpddr5_ctrl,S4,closed,2026-09-26,2026-10-21,Gus,valid
+LY-65,gpu core issue found in early bring-up,gpu_core,S3,closed,2026-10-06,2026-10-21,Gus,valid
+LY-66,gpu core issue found in early bring-up,gpu_core,S3,closed,2026-10-23,2026-10-30,Farah,valid
+LY-67,gpu core issue found in early bring-up,gpu_core,S3,closed,2026-09-20,2026-10-01,Farah,valid
+LY-68,mipi csi issue found in early bring-up,mipi_csi,S3,closed,2026-10-23,2026-11-13,Farah,rejected
+LY-69,mipi csi issue found in early bring-up,mipi_csi,S3,closed,2026-10-08,2026-10-20,Hana,duplicate
+LY-70,mipi csi issue found in early bring-up,mipi_csi,S2,closed,2026-10-20,2026-10-29,Hana,valid
+LY-71,gpu core issue found in early bring-up,gpu_core,S3,closed,2026-10-14,2026-10-31,Hana,valid
+LY-72,mipi csi issue found in early bring-up,mipi_csi,S4,closed,2026-09-29,2026-10-19,Gus,duplicate
+LY-73,pmu issue found in early bring-up,pmu,S3,closed,2026-09-26,2026-10-19,Farah,valid
+LY-74,mipi csi issue found in early bring-up,mipi_csi,S2,closed,2026-10-04,2026-10-26,Hana,valid
+LY-75,lpddr5 ctrl issue found in early bring-up,lpddr5_ctrl,S3,closed,2026-10-13,2026-10-26,Farah,duplicate
+LY-76,mipi csi issue found in early bring-up,mipi_csi,S3,closed,2026-09-23,2026-09-27,Gus,duplicate
+LY-77,lpddr5 ctrl issue found in early bring-up,lpddr5_ctrl,S4,closed,2026-10-18,2026-11-06,Farah,valid
+LY-78,cpu cluster issue found in early bring-up,cpu_cluster,S4,closed,2026-09-30,2026-10-21,Hana,duplicate
+LY-79,lpddr5 ctrl issue found in early bring-up,lpddr5_ctrl,S3,closed,2026-09-30,2026-10-04,Farah,valid
+LY-201,Compute dispatch hangs when workgroup size is 1024,gpu_core,S2,open,2026-11-16,,Hana,valid
+LY-202,Link ECC syndrome dropped during DVFSC switch,lpddr5_ctrl,S2,fixed,2026-11-13,,Farah,valid
+LY-203,HDR merge clips highlights one LSB early,isp_pipeline,S3,open,2026-11-17,,Farah,valid
+LY-204,MMU fault address register misses upper bits,gpu_core,S3,open,2026-11-18,,Gus,valid
+LY-205,Wakeup source status bits not sticky as documented,pmu,S4,open,2026-11-19,,Farah,valid
+LY-206,Secure world entry leaks non-secure cache lines,cpu_cluster,S1,closed,2026-10-26,2026-11-12,Hana,valid
+LY-207,"Lane deskew fails with 4-lane, 2.5 Gbps",mipi_csi,S2,closed,2026-11-02,2026-11-10,Farah,valid

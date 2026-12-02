@@ -20,6 +20,27 @@
 .age-hot { color: var(--fail-ink); font-weight: 600; }
 .legend i.tick { width: 10px; height: 0; border-top: 2px solid var(--ink); border-radius: 0; }
 .mgates { min-width: 640px; }
+.opts { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; padding: 10px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; }
+.opts .grp { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.opts .chip { font-size: .78rem; padding: 3px 9px; }
+.copied { font-size: .8rem; color: var(--pass-ink); }
+.skills span .lv { margin-left: 6px; letter-spacing: 1px; color: var(--accent); }
+.goal { display: grid; gap: 4px; padding-block: 8px; border-bottom: 1px solid var(--line); font-size: .85rem; }
+.goal:last-child { border-bottom: 0; }
+.goal .row1 { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.goal .bar { height: 8px; background: var(--sunken); border-radius: 4px; overflow: hidden; }
+.goal .bar span { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
+.goal .note { font-size: .76rem; color: var(--muted); }
+.roster { min-width: 900px; }
+.roster td { vertical-align: middle; }
+.skillx { min-width: 520px; }
+.skillx th { white-space: normal; text-align: center; font-size: .7rem; }
+.skillx td { text-align: center; }
+.lvl-dot { display: inline-block; width: 22px; height: 22px; border-radius: 4px; line-height: 22px; font: 600 .74rem var(--font-body); }
+.lv1 { background: var(--accent-soft); color: var(--accent); }
+.lv2 { background: color-mix(in srgb, var(--accent) 45%, var(--surface)); color: var(--ink); }
+.lv3 { background: var(--accent); color: var(--surface); }
+.lv0 { background: var(--sunken); color: var(--muted); }
 .mgates td { padding: 4px; }
 .mgates .gcell { min-height: 0; padding: 5px 7px; }
 </style>
@@ -35,6 +56,36 @@
   </header>
 
   <div class="people" id="people" role="group" aria-label="Team member"></div>
+
+  <div class="opts" id="opts">
+    <div class="grp" role="group" aria-label="Weeks shown"><span class="label">Weeks</span><span id="range"></span></div>
+    <div class="grp" role="group" aria-label="Activity shown" id="metrics-grp"><span class="label">Activity</span><span id="metrics" class="grp"></span></div>
+    <div class="grp"><button type="button" class="chip" id="copy">Copy summary</button><span class="copied" id="copied" aria-live="polite"></span></div>
+  </div>
+
+  <section class="band" id="sec-team" hidden>
+    <div class="band-head"><h2>Team</h2><p id="team-note"></p></div>
+    <div class="grid">
+      <div class="panel span-12">
+        <div class="panel-head"><h3>Everyone at a glance</h3>
+          <label class="muted" style="font-size:.82rem;display:flex;gap:8px;align-items:center" for="sort">Order by
+            <select id="sort" style="font:inherit;padding:4px 6px;border:1px solid var(--line);border-radius:4px;background:var(--surface);color:var(--ink)">
+              <option value="name">name</option><option value="open">most open work first</option><option value="blocked">blocked or on leave first</option><option value="target">furthest from target first</option>
+            </select></label></div>
+        <div class="scroll" tabindex="0" role="region" aria-label="Team roster (scrolls sideways)"><table class="roster" id="roster"></table></div>
+      </div>
+      <div class="panel span-7">
+        <div class="panel-head"><h3>Skills matrix</h3><span class="legend"><span><i class="lv1" style="width:12px;height:12px"></i>1 learning</span><span><i class="lv2" style="width:12px;height:12px"></i>2 independent</span><span><i class="lv3" style="width:12px;height:12px"></i>3 expert</span></span></div>
+        <div class="scroll" tabindex="0" role="region" aria-label="Skills matrix (scrolls sideways)" id="skills-matrix"></div>
+        <p class="muted" style="margin:0;font-size:.82rem" id="cover-note"></p>
+      </div>
+      <div class="panel span-5" id="team-pulse-panel">
+        <div class="panel-head"><h3>Team pulse, average</h3>
+          <span class="legend"><span><i style="background:var(--cat1);height:2px"></i>workload</span><span><i style="background:var(--cat2);height:2px"></i>blocked</span><span><i style="background:var(--cat3);height:2px"></i>confidence</span></span></div>
+        <div id="team-pulse"></div>
+      </div>
+    </div>
+  </section>
 
   <section class="band" id="person">
     <div class="who-head">
@@ -75,6 +126,18 @@
         <div class="panel-head"><h3>Milestone gates of their blocks</h3></div>
         <div class="scroll" id="mgates" tabindex="0" role="region" aria-label="Milestone gates of their blocks (scrolls sideways)"></div>
       </div>
+    </div>
+  </section>
+
+  <section class="band" id="sec-more">
+    <div class="band-head"><h2>Goals, blockers and how it feels</h2></div>
+    <div class="grid">
+      <div class="panel span-6" id="goals-panel"><div class="panel-head"><h3>Goals</h3></div><div id="goals"></div></div>
+      <div class="panel span-6" id="block-panel"><div class="panel-head"><h3>Blockers and time off</h3>
+        <span class="legend"><span><i style="background:var(--fail)"></i>days blocked</span><span><i style="background:var(--planned)"></i>days on leave</span></span></div><div id="blockers"></div></div>
+      <div class="panel span-6" id="pulse-panel"><div class="panel-head"><h3>Weekly pulse</h3>
+        <span class="legend"><span><i style="background:var(--cat1);height:2px"></i>workload</span><span><i style="background:var(--cat2);height:2px"></i>blocked</span><span><i style="background:var(--cat3);height:2px"></i>confidence</span></span></div><div id="pulse"></div></div>
+      <div class="panel span-6" id="filed-panel"><div class="panel-head"><h3>Bugs they filed</h3></div><div id="filed"></div></div>
     </div>
   </section>
 
@@ -122,7 +185,9 @@
     $("meta").innerHTML = "<span><b>" + D.people.length + "</b> people</span><span>As of <b>" + esc(D.as_of) + "</b></span>" +
       (D.milestone ? "<span>Next milestone <b>" + esc(D.milestone) + "</b>" + (D.due ? " due " + esc(D.due) : "") + "</span>" : "");
     var box = $("people"); box.textContent = "";
-    box.appendChild(node("span", "label", "Person"));
+    box.appendChild(node("span", "label", "Show"));
+    var t = node("button", "chip", "Team"); t.type = "button"; t.setAttribute("aria-pressed", String(person === null));
+    t.addEventListener("click", function () { choose("team"); }); box.appendChild(t);
     D.people.forEach(function (p) {
       var b = node("button", "chip", p.name); b.type = "button";
       b.setAttribute("aria-pressed", String(p === person));
@@ -136,7 +201,12 @@
     var p = person, last = p.weeks[p.weeks.length - 1], first = p.weeks[0];
     $("who").textContent = p.name;
     $("role").textContent = p.role || "Role not set (add members.csv)";
-    var sk = $("skills"); sk.textContent = ""; p.skills.forEach(function (s) { sk.appendChild(node("span", null, s)); });
+    var sk = $("skills"); sk.textContent = "";
+    p.skills.forEach(function (s) {
+      var chip = node("span", null, s.name);
+      if (s.level) { var lv = node("span", "lv", "●●●".slice(0, s.level) + "○○○".slice(0, 3 - s.level)); lv.setAttribute("aria-label", "level " + s.level + " of 3"); chip.appendChild(lv); }
+      sk.appendChild(chip);
+    });
     $("owns").textContent = "Owns " + (p.blocks.length ? p.blocks.join(", ") : p.scopes.join(", "));
     var openNow = last.plan_open + last.bugs_open + last.failing, openFirst = first.plan_open + first.bugs_open + first.failing;
     var f = p.forecast || { status: "unknown" };
@@ -206,45 +276,290 @@
       W.slice().reverse().map(function (w) { return [w.end, String(w.plan_open), String(w.bugs_open), String(w.failing), String(w.plan_open + w.bugs_open + w.failing)]; }));
   }
 
-  /* ---------- activity ---------- */
+  /* ---------- options: weeks shown, activity shown (remembered in this browser only) ---------- */
+  var ACT_ALL = [["tests_added", "Tests added"], ["assertions_added", "Assertions added"], ["bugs_found", "Bugs found"],
+                 ["fails_debugged", "Fails debugged"], ["mrs_merged", "MRs merged"], ["coverage_gained", "Coverage gained (pts)"],
+                 ["reviews_given", "Reviews given"], ["review_wait_hours", "Review wait (h, avg)"]];
+  var AVERAGED = { review_wait_hours: true };
+  function store(k, v) { try { if (v === undefined) return JSON.parse(localStorage.getItem("socdash:" + k)); localStorage.setItem("socdash:" + k, JSON.stringify(v)); } catch (e) { return null; } }
+  var range = store("weeks") || 8;
+  if (D.weeks_options.indexOf(range) < 0) range = D.weeks_options[Math.min(1, D.weeks_options.length - 1)];
+  var hidden = store("hiddenMetrics") || {};
+  function available() {
+    return ACT_ALL.filter(function (m) { return D.people.some(function (p) { return p.activity && p.activity.some(function (a) { return a[m[0]] != null; }); }); });
+  }
+  function renderOptions() {
+    var r = $("range"); r.textContent = "";
+    D.weeks_options.forEach(function (w) {
+      var b = node("button", "chip", String(w)); b.type = "button"; b.setAttribute("aria-pressed", String(w === range));
+      b.addEventListener("click", function () { range = w; store("weeks", w); renderAll(); });
+      r.appendChild(b);
+    });
+    var m = $("metrics"); m.textContent = "";
+    available().forEach(function (x) {
+      var b = node("button", "chip", x[1]); b.type = "button"; b.setAttribute("aria-pressed", String(!hidden[x[0]]));
+      b.addEventListener("click", function () { if (hidden[x[0]]) delete hidden[x[0]]; else hidden[x[0]] = true; store("hiddenMetrics", hidden); renderOptions(); renderActivity(); });
+      m.appendChild(b);
+    });
+  }
+  function lastN(arr) { return arr ? arr.slice(-range) : arr; }
+
+  /* ---------- activity (range-aware, metrics toggled) ---------- */
   function renderActivity() {
-    var A = person.activity;
+    if (!person) return;
+    var A = lastN(person.activity);
     $("act-panel").hidden = !A;
     if (!A) return;
     var half = Math.floor(A.length / 2);
     $("act-title").textContent = "Activity, week by week (" + A.length + " weeks)";
     var box = $("activity"); box.textContent = "";
-    ACT.forEach(function (m) {
+    var shown = available().filter(function (m) { return !hidden[m[0]]; });
+    if (!shown.length) box.appendChild(node("p", "empty", "Every activity measure is switched off. Turn some on under Activity above."));
+    shown.forEach(function (m) {
       var vals = A.map(function (a) { return a[m[0]]; });
-      var recent = vals.slice(half).reduce(function (a, b) { return a + b; }, 0), prior = vals.slice(0, half).reduce(function (a, b) { return a + b; }, 0);
-      var w = 200, h = 64, l = 4, r = 4, tp = 6, bt = 16, s = svg(w, h, person.name + ", " + m[1].toLowerCase() + " per week: " + vals.join(", "));
-      var max = Math.max.apply(null, vals.concat([1]));
+      if (vals.every(function (v) { return v == null; })) return;
+      var num = function (xs) { var v = xs.filter(function (x) { return x != null; }); if (!v.length) return null; var t = v.reduce(function (a, b) { return a + b; }, 0); return AVERAGED[m[0]] ? t / v.length : t; };
+      var recent = num(vals.slice(half)), prior = num(vals.slice(0, half));
+      var fmt = function (v) { return v == null ? "–" : (Math.round(v * 10) / 10).toString(); };
+      var w = 200, h = 64, l = 4, r = 4, tp = 6, bt = 16, s = svg(w, h, person.name + ", " + m[1].toLowerCase() + " per week: " + vals.map(fmt).join(", "));
+      var max = Math.max.apply(null, vals.filter(function (v) { return v != null; }).concat([1]));
       function x(i) { return l + i * (w - l - r) / Math.max(1, vals.length - 1); }
       function y(v) { return tp + (1 - v / max) * (h - tp - bt); }
-      el(s, "path", { d: "M" + vals.map(function (v, i) { return x(i) + "," + y(v); }).join("L") + "L" + x(vals.length - 1) + "," + (h - bt) + "L" + x(0) + "," + (h - bt) + "Z", fill: "var(--accent)", "fill-opacity": 0.1 });
-      el(s, "path", { d: "M" + vals.map(function (v, i) { return x(i) + "," + y(v); }).join("L"), fill: "none", stroke: "var(--accent)", "stroke-width": 2, "stroke-linejoin": "round", "data-line": "1" });
-      Viz.dot(s, x(vals.length - 1), y(vals[vals.length - 1]), "var(--accent)", 4);
+      var d = "", area = "", first = null, lastI = 0;
+      vals.forEach(function (v, i) { if (v == null) return; d += (d ? "L" : "M") + x(i) + "," + y(v); if (first === null) first = i; lastI = i; });
+      if (d) {
+        el(s, "path", { d: d + "L" + x(lastI) + "," + (h - bt) + "L" + x(first) + "," + (h - bt) + "Z", fill: "var(--accent)", "fill-opacity": 0.1 });
+        el(s, "path", { d: d, fill: "none", stroke: "var(--accent)", "stroke-width": 2, "stroke-linejoin": "round", "data-line": "1" });
+        Viz.dot(s, x(lastI), y(vals[lastI]), "var(--accent)", 4);
+      }
       el(s, "text", { x: l, y: h - 3 }, shortDate(A[0].end));
       el(s, "text", { x: w - r, y: h - 3, "text-anchor": "end" }, shortDate(A[A.length - 1].end));
-      Viz.crosshair(s, vals.map(function (_, i) { return x(i); }), tp, h - bt, l, w - r, function (i) {
-        return { title: m[1] + " · week ending " + A[i].end, rows: [{ value: String(vals[i]), label: m[1].toLowerCase(), color: "var(--accent)" }] };
+      Viz.crosshair(s, vals.map(function (v, i) { return v == null ? null : x(i); }), tp, h - bt, l, w - r, function (i) {
+        return { title: m[1] + " · week ending " + A[i].end, rows: [{ value: fmt(vals[i]), label: m[1].toLowerCase(), color: "var(--accent)" }] };
       });
       var mini = node("div", "mini");
-      var top1 = node("div", "top"); top1.appendChild(node("span", null, m[1])); top1.appendChild(node("b", null, String(recent)));
+      var top1 = node("div", "top"); top1.appendChild(node("span", null, m[1])); top1.appendChild(node("b", null, fmt(recent)));
       var top2 = node("div", "top"); top2.style.fontSize = ".76rem";
-      top2.appendChild(node("span", "muted", "last " + (A.length - half) + " weeks"));
-      top2.appendChild(node("span", "muted", recent === prior ? "same as before" : (recent > prior ? "▲ " : "▼ ") + Math.abs(recent - prior) + " vs the " + half + " before"));
+      top2.appendChild(node("span", "muted", (AVERAGED[m[0]] ? "average, " : "") + "last " + (A.length - half) + " weeks"));
+      top2.appendChild(node("span", "muted", recent == null || prior == null ? "" : Math.abs(recent - prior) < 0.05 ? "same as before" : (recent > prior ? "▲ " : "▼ ") + fmt(Math.abs(recent - prior)) + " vs the " + half + " before"));
       mini.appendChild(top1); mini.appendChild(top2); mini.appendChild(s);
       box.appendChild(mini);
     });
     Motion.drawLines(box);
-    Viz.table($("act-panel"), "Show activity as a table", ["Week ending"].concat(ACT.map(function (m) { return m[1]; })),
-      A.slice().reverse().map(function (a) { return [a.end].concat(ACT.map(function (m) { return String(a[m[0]]); })); }));
+    Viz.table($("act-panel"), "Show activity as a table", ["Week ending"].concat(shown.map(function (m) { return m[1]; })),
+      A.slice().reverse().map(function (a) { return [a.end].concat(shown.map(function (m) { return a[m[0]] == null ? "–" : String(a[m[0]]); })); }));
   }
+
+  /* ---------- goals ---------- */
+  var GOAL_LABEL = { on_track: "On track", at_risk: "At risk", done: "Done", dropped: "Dropped" };
+  function renderGoals() {
+    var G = person.goals;
+    $("goals-panel").hidden = !G.length && !D.people.some(function (p) { return p.goals.length; });
+    var box = $("goals"); box.textContent = "";
+    if (!G.length) { box.appendChild(node("p", "empty", "No goals recorded for " + person.name + ". Add rows to goals.csv.")); return; }
+    G.forEach(function (g) {
+      var it = node("div", "goal");
+      var r1 = node("div", "row1");
+      r1.appendChild(node("b", null, g.goal));
+      var st = g.overdue ? "bad" : g.status === "done" ? "ok" : g.status === "at_risk" ? "warn" : g.status === "dropped" ? "" : "ok";
+      var pill = node("span", "pill " + st, g.overdue ? "Overdue" : GOAL_LABEL[g.status]);
+      r1.appendChild(pill); it.appendChild(r1);
+      var bar = node("div", "bar"); bar.setAttribute("role", "img"); bar.setAttribute("aria-label", g.progress + "% done");
+      var fill = node("span"); fill.style.width = Math.max(0, Math.min(100, g.progress)) + "%";
+      if (g.status === "done") fill.style.background = "var(--pass)"; else if (g.status === "at_risk" || g.overdue) fill.style.background = "var(--warn)";
+      bar.appendChild(fill); it.appendChild(bar);
+      it.appendChild(node("span", "note", g.progress + "% done" + (g.due ? " · due " + shortDate(g.due) : "") + (g.note ? " · " + g.note : "")));
+      box.appendChild(it);
+    });
+  }
+
+  /* ---------- blockers and leave ---------- */
+  function renderBlockers() {
+    var any = D.people.some(function (p) { return p.blockers.length || p.leave.length; });
+    $("block-panel").hidden = !any;
+    if (!any) return;
+    var box = $("blockers"); box.textContent = "";
+    var ends = lastN(person.long_ends), bd = lastN(person.blocked_days), ld = lastN(person.leave_days);
+    var Wd = 520, H = 120, L = 28, R = 10, T = 10, B = 22, s = svg(Wd, H, person.name + ": days blocked and days on leave per week");
+    function y(v) { return T + (1 - v / 7) * (H - T - B); }
+    [0, 7].forEach(function (g) { el(s, "line", { x1: L, x2: Wd - R, y1: y(g), y2: y(g), "class": "grid-line" }); el(s, "text", { x: L - 6, y: y(g) + 4, "text-anchor": "end" }, g + "d"); });
+    var cw = (Wd - L - R) / ends.length, bw = Math.min(24, cw * 0.5);
+    ends.forEach(function (e, i) {
+      var x0 = L + cw * i + (cw - bw) / 2;
+      Viz.stack(s, x0, y(0), bw, (y(0) - y(7)) / 7, [{ value: bd[i], color: "var(--fail)" }, { value: ld[i], color: "var(--planned)" }], function () {
+        return { title: "Week ending " + e, rows: [{ value: bd[i] + "d", label: "blocked", color: "var(--fail)", key: "box" }, { value: ld[i] + "d", label: "on leave", color: "var(--planned)", key: "box" }] };
+      });
+      if (i % 2 === (ends.length - 1) % 2) el(s, "text", { x: x0 + bw / 2, y: H - 6, "text-anchor": "middle" }, shortDate(e));
+    });
+    box.appendChild(s);
+    var list = node("div", "list");
+    person.leave.forEach(function (l) {
+      var it = node("div", "item");
+      it.appendChild(node("span", "pill " + (l.now ? "warn" : ""), l.now ? "On leave now" : l.upcoming ? "Upcoming" : "Leave"));
+      it.appendChild(node("span", "t", (l.note || "Time off") + ": " + shortDate(l.start) + (l.end !== l.start ? " – " + shortDate(l.end) : "")));
+      it.appendChild(node("span", "muted", ""));
+      list.appendChild(it);
+    });
+    person.blockers.forEach(function (b) {
+      var it = node("div", "item");
+      it.appendChild(node("span", "pill " + (b.ongoing ? "bad" : ""), b.ongoing ? "Blocked" : "Was blocked"));
+      var mid = node("span", "t"); mid.appendChild(node("span", null, b.reason)); mid.appendChild(node("span", "sub", b.note || ""));
+      it.appendChild(mid);
+      it.appendChild(node("span", "num " + (b.ongoing && b.days >= 7 ? "age-hot" : "muted"), b.days + "d" + (b.ongoing ? " so far" : "")));
+      list.appendChild(it);
+    });
+    if (!person.leave.length && !person.blockers.length) list.appendChild(node("p", "empty", "Nothing blocking " + person.name + " and no time off recorded."));
+    box.appendChild(list);
+  }
+
+  /* ---------- weekly pulse ---------- */
+  function pulseChart(series, label) {
+    var Wd = 520, H = 160, L = 26, R = 70, T = 10, B = 22, s = svg(Wd, H, label);
+    function y(v) { return T + (5 - v) / 4 * (H - T - B); }
+    function x(i) { return L + i * (Wd - L - R) / Math.max(1, series.length - 1); }
+    [1, 3, 5].forEach(function (g) { el(s, "line", { x1: L, x2: Wd - R, y1: y(g), y2: y(g), "class": "grid-line" }); el(s, "text", { x: L - 6, y: y(g) + 4, "text-anchor": "end" }, g); });
+    var keys = [["workload", "var(--cat1)", "workload"], ["blockers", "var(--cat2)", "blocked"], ["confidence", "var(--cat3)", "confidence"]];
+    var ends = [];
+    keys.forEach(function (k) {
+      var d = "", last = null;
+      series.forEach(function (p, i) { if (p[k[0]] == null) return; d += (d ? "L" : "M") + x(i) + "," + y(p[k[0]]); last = i; });
+      if (!d) return;
+      el(s, "path", { d: d, fill: "none", stroke: k[1], "stroke-width": 2, "stroke-linejoin": "round", "data-line": "1" });
+      Viz.dot(s, x(last), y(series[last][k[0]]), k[1], 4);
+      ends.push({ y: y(series[last][k[0]]), text: k[2] + " " + (Math.round(series[last][k[0]] * 10) / 10), x: x(last) });
+    });
+    ends.sort(function (a, b) { return a.y - b.y; });
+    for (var i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 13) ends[i].y = ends[i - 1].y + 13;  // keep end labels apart
+    ends.forEach(function (e) { el(s, "text", { x: e.x + 8, y: e.y + 4, "class": "end-label" }, e.text); });
+    series.forEach(function (p, i) { if (i % 2 === (series.length - 1) % 2) el(s, "text", { x: x(i), y: H - 6, "text-anchor": "middle" }, shortDate(p.end)); });
+    Viz.crosshair(s, series.map(function (p, i) { return p.workload == null && p.blockers == null && p.confidence == null ? null : x(i); }), T, H - B, L, Wd - R, function (i) {
+      var p = series[i];
+      return { title: "Week ending " + p.end + (p.responses != null ? " · " + p.responses + " answers" : ""), rows: keys.map(function (k) { return { value: p[k[0]] == null ? "–" : String(Math.round(p[k[0]] * 10) / 10), label: k[2], color: k[1] }; }) };
+    });
+    return s;
+  }
+  function renderPulse() {
+    var any = D.people.some(function (p) { return p.pulse; });
+    $("pulse-panel").hidden = !any;
+    if (!any) return;
+    var box = $("pulse"); box.textContent = "";
+    if (!person.pulse) { box.appendChild(node("p", "empty", "No pulse answers from " + person.name + ".")); return; }
+    var P = lastN(person.pulse);
+    box.appendChild(pulseChart(P, person.name + ": weekly pulse, 1 to 5"));
+    var l = P[P.length - 1], flags = [];
+    if (l.workload != null && l.workload >= 4.5) flags.push("workload feels very high");
+    if (l.blockers != null && l.blockers >= 4) flags.push("feels badly blocked");
+    if (l.confidence != null && l.confidence <= 2) flags.push("low confidence in sign-off");
+    var note = node("p", flags.length ? "down" : "muted", flags.length ? "Worth a conversation: " + flags.join(", ") + "." : "Scale 1 to 5. Blocked: 5 means badly blocked. Confidence: in meeting the next milestone.");
+    note.style.cssText = "margin:0;font-size:.82rem"; box.appendChild(note);
+    Motion.drawLines(box);
+  }
+
+  /* ---------- bugs they filed ---------- */
+  function renderFiled() {
+    var any = D.people.some(function (p) { return p.filed; });
+    $("filed-panel").hidden = !any;
+    if (!any) return;
+    var box = $("filed"); box.textContent = "";
+    var f = person.filed;
+    if (!f || !f.total) { box.appendChild(node("p", "empty", "No bugs filed by " + person.name + ".")); return; }
+    var head = node("div", "stat-line");
+    head.appendChild(node("b", null, String(f.total)));
+    head.appendChild(node("span", "muted", "bugs filed · " + Math.round(100 * f.valid / f.total) + "% valid, " + f.rejected + " rejected, " + f.duplicate + " duplicate"));
+    box.appendChild(head);
+    var max = Math.max.apply(null, ["S1", "S2", "S3", "S4"].map(function (k) { return f.by_severity[k]; }).concat([1]));
+    ["S1", "S2", "S3", "S4"].forEach(function (k) {
+      var r = node("div", "wl-row"); r.style.gridTemplateColumns = "40px minmax(0, 1fr) 40px";
+      r.appendChild(node("span", "sev " + k, k));
+      var tr = node("div", "wl-track"), sv = svg(200, 12); sv.setAttribute("preserveAspectRatio", "none"); sv.style.cssText = "width:100%;height:12px"; sv.setAttribute("aria-hidden", "true"); sv.removeAttribute("role");
+      var w = f.by_severity[k] / max * 200;
+      if (w > 0) el(sv, "rect", { x: 0, y: 0, width: w, height: 12, rx: 3, fill: "var(--accent)" });
+      tr.appendChild(sv); r.appendChild(tr); r.appendChild(node("span", "n", String(f.by_severity[k])));
+      box.appendChild(r);
+    });
+  }
+
+  /* ---------- team view ---------- */
+  function renderTeamView() {
+    var T = D.team, rows = T.rows.slice();
+    var sort = $("sort").value;
+    var gap = function (r) { return r.target == null || r.tp == null ? -1 : r.target - r.tp; };
+    if (sort === "open") rows.sort(function (a, b) { return (b.open || 0) - (a.open || 0); });
+    else if (sort === "blocked") rows.sort(function (a, b) { return (b.blocked_now + (b.on_leave ? 1 : 0)) - (a.blocked_now + (a.on_leave ? 1 : 0)); });
+    else if (sort === "target") rows.sort(function (a, b) { return gap(b) - gap(a); });
+    var h = "<thead><tr><th>Person</th><th>Role</th><th class=\"r\">Readiness</th><th class=\"r\">Tests passing</th><th>Weekly target</th><th class=\"r\">Open work</th><th>Goals</th><th>Now</th><th>Pulse (work · blocked · confidence)</th></tr></thead><tbody>";
+    rows.forEach(function (r) {
+      var now = [];
+      if (r.on_leave) now.push("<span class=\"pill warn\">on leave</span>");
+      if (r.blocked_now) now.push("<span class=\"pill bad\">blocked</span>");
+      var p = r.pulse;
+      h += "<tr><td><button type=\"button\" class=\"linkish\" data-person=\"" + esc(r.slug) + "\">" + esc(r.name) + "</button></td><td class=\"muted\" style=\"font-size:.82rem\">" + esc(r.role || "") + "</td>" +
+        "<td class=\"r num\">" + (r.readiness == null ? "–" : Math.round(100 * r.readiness) + "%") + "</td>" +
+        "<td class=\"r num\">" + (r.tp == null ? "–" : r.tp + " / " + r.ran) + "</td>" +
+        "<td>" + (r.target == null ? "<span class=\"muted\">–</span>" : "<span class=\"pill " + (r.tp >= r.target ? "ok" : r.tp >= r.target - 2 ? "warn" : "bad") + "\">" + (r.tp >= r.target ? "met" : (r.target - r.tp) + " short") + "</span>") + "</td>" +
+        "<td class=\"r num\">" + (r.open == null ? "–" : r.open) + "</td>" +
+        "<td class=\"num\">" + (r.goals ? r.goals_done + " of " + r.goals + " done" + (r.goals_overdue ? " · <span class=\"down\">" + r.goals_overdue + " overdue</span>" : "") : "<span class=\"muted\">–</span>") + "</td>" +
+        "<td>" + (now.join(" ") || "<span class=\"muted\">–</span>") + "</td>" +
+        "<td class=\"num\">" + (p ? [p.workload, p.blockers, p.confidence].map(function (v) { return v == null ? "–" : Math.round(v * 10) / 10; }).join(" · ") : "<span class=\"muted\">–</span>") + "</td></tr>";
+    });
+    $("roster").innerHTML = h + "</tbody>";
+    Array.prototype.forEach.call(document.querySelectorAll("[data-person]"), function (b) { b.addEventListener("click", function () { choose(b.getAttribute("data-person")); }); });
+    // skills matrix
+    if (T.skills.length) {
+      var m = "<table class=\"skillx\"><thead><tr><th style=\"text-align:left\">Person</th>" + T.skills.map(function (s) { return "<th>" + esc(s) + "</th>"; }).join("") + "</tr></thead><tbody>";
+      T.matrix.forEach(function (r) {
+        m += "<tr><td style=\"text-align:left\">" + esc(r.name) + "</td>" + T.skills.map(function (s) {
+          if (!(s in r.levels)) return "<td><span class=\"muted\" aria-label=\"none\">·</span></td>";
+          var lv = r.levels[s];
+          return "<td><span class=\"lvl-dot lv" + lv + "\" title=\"" + esc(r.name + ", " + s + (lv ? ": level " + lv : "")) + "\">" + (lv || "✓") + "</span></td>";
+        }).join("") + "</tr>";
+      });
+      $("skills-matrix").innerHTML = m + "</tbody></table>";
+      $("cover-note").textContent = T.single_cover.length ? "Only one person covers: " + T.single_cover.join(", ") + ". Worth planning cover or training." : "Every skill is covered by at least two people.";
+    } else {
+      $("skills-matrix").innerHTML = "<p class=\"empty\">Add skills to members.csv to see the matrix.</p>";
+      $("cover-note").textContent = "";
+    }
+    // team pulse
+    $("team-pulse-panel").hidden = !T.pulse;
+    if (T.pulse) { var tp = $("team-pulse"); tp.textContent = ""; tp.appendChild(pulseChart(lastN(T.pulse), "Team average weekly pulse, 1 to 5")); Motion.drawLines(tp); }
+    var blocked = T.rows.filter(function (r) { return r.blocked_now; }).length, away = T.rows.filter(function (r) { return r.on_leave; }).length;
+    $("team-note").textContent = T.size + " people. " + blocked + " blocked now, " + away + " on leave. The order you pick only changes the list; the team view is for planning support and cover.";
+  }
+
+  /* ---------- copy a summary for one-to-one notes ---------- */
+  function summaryText() {
+    var p = person;
+    if (!p) return D.project + " team\n" + D.team.rows.map(function (r) { return r.name + ": " + (r.tp == null ? "" : r.tp + "/" + r.ran + " passing, ") + (r.open == null ? "" : r.open + " open") + (r.blocked_now ? ", blocked" : "") + (r.on_leave ? ", on leave" : ""); }).join("\n");
+    var w = p.weeks[p.weeks.length - 1], f = p.weeks[0], lines = [];
+    lines.push(p.name + (p.role ? " (" + p.role + ")" : "") + ", " + D.project + ", week ending " + w.end);
+    lines.push("Readiness of " + (p.blocks.join(", ") || "their blocks") + ": " + (p.readiness == null ? "n/a" : Math.round(100 * p.readiness) + "%"));
+    lines.push("Tests passing: " + w.tp + " of " + w.ran + (w.target != null ? " (target " + w.target + ")" : "") + "; " + f.tp + " in week ending " + f.end);
+    lines.push("Open work: " + (w.plan_open + w.bugs_open + w.failing) + " (" + w.plan_open + " testplan items, " + w.bugs_open + " bugs, " + w.failing + " failing tests)");
+    if (p.activity) { var A = lastN(p.activity); var sum = function (k) { return A.reduce(function (a, x) { return a + (x[k] || 0); }, 0); };
+      lines.push("Last " + A.length + " weeks: " + sum("tests_added") + " tests, " + sum("assertions_added") + " assertions, " + sum("bugs_found") + " bugs found, " + sum("fails_debugged") + " fails debugged, " + sum("mrs_merged") + " MRs"); }
+    p.goals.forEach(function (g) { lines.push("Goal: " + g.goal + ": " + g.progress + "%" + (g.due ? ", due " + g.due : "") + (g.overdue ? " (overdue)" : g.status === "at_risk" ? " (at risk)" : "")); });
+    p.blockers.filter(function (b) { return b.ongoing; }).forEach(function (b) { lines.push("Blocked: " + b.reason + " for " + b.days + " days" + (b.note ? " (" + b.note + ")" : "")); });
+    p.leave.filter(function (l) { return l.now || l.upcoming; }).forEach(function (l) { lines.push((l.now ? "On leave: " : "Upcoming leave: ") + l.start + " to " + l.end); });
+    if (p.pulse) { var q = p.pulse[p.pulse.length - 1]; lines.push("Pulse: workload " + q.workload + ", blocked " + q.blockers + ", confidence " + q.confidence + " (1 to 5)"); }
+    if (p.failing_total) lines.push("Failing now: " + p.failing_total + " tests; longest " + p.failing[0].test + " (" + p.failing[0].days + " days)");
+    return lines.join("\n");
+  }
+  $("copy").addEventListener("click", function () {
+    var text = summaryText(), done = function (msg) { $("copied").textContent = msg; setTimeout(function () { $("copied").textContent = ""; }, 2500); };
+    try {
+      navigator.clipboard.writeText(text).then(function () { done("Copied"); }, function () { fallback(); });
+    } catch (e) { fallback(); }
+    function fallback() {
+      var ta = document.createElement("textarea"); ta.value = text; ta.setAttribute("aria-label", "Summary to copy"); ta.style.cssText = "width:100%;min-height:140px;font:.8rem var(--font-mono)";
+      $("opts").appendChild(ta); ta.select(); done("Select all and copy the text below");
+    }
+  });
+  $("sort").addEventListener("change", renderTeamView);
 
   /* ---------- time split ---------- */
   function renderTime() {
-    var T = person.time;
+    var T = lastN(person.time);
     $("time-panel").hidden = !T;
     if (!T) return;
     var Wd = 520, H = 200, L = 40, R = 70, Tp = 14, B = 26, s = svg(Wd, H, person.name + ": planned and unplanned hours per week");
@@ -312,21 +627,27 @@
   }
 
   function renderAll() {
-    renderHeader(); renderPerson(); renderBurn(); renderOpen(); renderActivity(); renderTime(); renderGates(); renderNow();
+    renderHeader(); renderOptions();
+    var team = person === null;
+    ["person", "sec-progress", "sec-more", "sec-now"].forEach(function (id) { $(id).hidden = team; });
+    $("sec-team").hidden = !team;
+    $("metrics-grp").hidden = team;
+    if (team) { renderTeamView(); }
+    else { renderPerson(); renderBurn(); renderOpen(); renderActivity(); renderTime(); renderGates(); renderGoals(); renderBlockers(); renderPulse(); renderFiled(); renderNow(); }
     $("footer").textContent = "Generated " + D.generated + " by socdash.py from owners.csv, members.csv and the project's regression, testplan, bug, gate, activity and work-log data.";
   }
   function norm(s) { return String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""); }
   function choose(slug) {
     var want = norm(decodeURIComponent(slug || ""));
-    person = D.people.filter(function (p) { return p.slug === want; })[0] || D.people[0];
-    var want = "#" + person.slug;
+    person = want === "team" ? null : (D.people.filter(function (p) { return p.slug === want; })[0] || (want ? D.people[0] : null));
+    var want = "#" + (person ? person.slug : "team");
     if (location.hash !== want) { try { history.replaceState(null, "", want); } catch (e) { location.hash = want; } }
     renderAll();
   }
   window.addEventListener("hashchange", function () { choose(location.hash.replace(/^#/, "")); });
   Quick.setup(function () {
-    var items = D.people.map(function (p) { return { kind: "Person", rank: 0, label: p.name, sub: (p.role ? p.role + " · " : "") + (p.blocks.join(", ") || p.scopes.join(", ")), go: function () { choose(p.slug); } }; });
-    [["sec-progress", "Progress, week by week"], ["sec-now", "Right now"]].forEach(function (s) { items.push({ kind: "Section", rank: 1, label: s[1], sub: "Jump to section", go: function () { $(s[0]).scrollIntoView({ block: "start" }); } }); });
+    var items = [{ kind: "View", rank: 0, label: "Team", sub: "Everyone at a glance, skills and team pulse", go: function () { choose("team"); } }].concat(D.people.map(function (p) { return { kind: "Person", rank: 0, label: p.name, sub: (p.role ? p.role + " · " : "") + (p.blocks.join(", ") || p.scopes.join(", ")), go: function () { choose(p.slug); } }; }));
+    [["sec-progress", "Progress, week by week"], ["sec-more", "Goals, blockers and pulse"], ["sec-now", "Right now"]].forEach(function (s) { items.push({ kind: "Section", rank: 1, label: s[1], sub: "Jump to section", go: function () { $(s[0]).scrollIntoView({ block: "start" }); } }); });
     if (D.links.project) items.push({ kind: "Page", rank: 2, label: D.project + " dashboard", sub: "Open the project dashboard", go: function () { location.href = D.links.project; } });
     if (D.links.regression) items.push({ kind: "Page", rank: 2, label: "Regression drill-down", sub: "Subsystems, modules, instances and tests", go: function () { location.href = D.links.regression; } });
     return items;

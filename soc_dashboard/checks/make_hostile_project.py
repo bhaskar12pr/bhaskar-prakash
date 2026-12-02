@@ -49,12 +49,20 @@ def main(out: Path) -> None:
         return r
     rewrite(proj / "regression_runs.csv", runs)
     rewrite(proj / "owners.csv", lambda r: {**r, "owner": OWNER if r["owner"] == "Dana" else r["owner"]})
-    for name in ("owner_targets.csv", "engineer_activity.csv", "worklog.csv"):  # every file that names owners
+    for name in ("owner_targets.csv", "engineer_activity.csv", "worklog.csv", "goals.csv", "blockers.csv",
+                 "leave.csv", "pulse.csv"):  # every file that names owners
         if (proj / name).exists():
             rewrite(proj / name, lambda r: {**r, "owner": OWNER if r["owner"] == "Dana" else r["owner"]})
     if (proj / "members.csv").exists():  # the roster's free text is shown on the team page
         rewrite(proj / "members.csv", lambda r: {**r, "name": OWNER, "role": '<img src=x onerror="window.__pwned=5">'}
                 if r["name"] == "Dana" else r)
+    # free text shown on the team page: goal notes and blocker notes, and the bug reporter
+    if (proj / "goals.csv").exists():
+        rewrite(proj / "goals.csv", lambda r: {**r, "goal": SIG if r["owner"] == OWNER else r["goal"]})
+    if (proj / "blockers.csv").exists():
+        rewrite(proj / "blockers.csv", lambda r: {**r, "note": TEST})
+    if (proj / "bugs.csv").exists() and "reporter" in (proj / "bugs.csv").read_text().splitlines()[0]:
+        rewrite(proj / "bugs.csv", lambda r: {**r, "reporter": OWNER if r.get("reporter") == "Dana" else r.get("reporter", "")})
     cfg = json.loads((proj / "config.json").read_text())
     cfg["project"] = PROJECT
     (proj / "config.json").write_text(json.dumps(cfg, indent=2))

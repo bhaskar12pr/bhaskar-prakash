@@ -32,13 +32,26 @@ DEFAULT_FILES = {"regression": "regression_runs.csv", "coverage": "coverage.csv"
                  "bugs": "bugs.csv", "testplan": "testplan.csv", "owners": "owners.csv",
                  "testplan_history": "testplan_history.csv", "owner_targets": "owner_targets.csv",
                  "gates": "gates.csv", "triage": "triage.csv", "worklog": "worklog.csv",
-                 "activity": "engineer_activity.csv", "members": "members.csv"}
+                 "activity": "engineer_activity.csv", "members": "members.csv",
+                 "goals": "goals.csv", "blockers": "blockers.csv", "leave": "leave.csv", "pulse": "pulse.csv"}
 # A project without one of these files simply goes without the views that need it.
-OPTIONAL_FILES = {"owners", "testplan_history", "owner_targets", "gates", "triage", "worklog", "activity", "members"}
+OPTIONAL_FILES = {"owners", "testplan_history", "owner_targets", "gates", "triage", "worklog", "activity", "members",
+                  "goals", "blockers", "leave", "pulse"}
+GOAL_COLS = ("owner", "goal")
+GOAL_STATES = ("on_track", "at_risk", "done", "dropped")
+BLOCKER_COLS = ("owner", "reason", "start")
+LEAVE_COLS = ("owner", "start", "end")
+PULSE_COLS = ("week_end", "owner")
+PULSE_QUESTIONS = ("workload", "blockers", "confidence")  # each 1-5; for blockers 5 means "badly blocked"
+BUG_RESOLUTIONS = ("valid", "rejected", "duplicate")
 MEMBER_COLS = ("name",)
 ACTIVITY_COLS = ("week_end", "owner")
 # Per-person weekly counts in engineer_activity.csv; any column may be left out.
 ACTIVITY_METRICS = ("tests_added", "assertions_added", "bugs_found", "fails_debugged", "mrs_merged")
+# Optional extra activity columns: coverage points gained (from test grading), reviews given,
+# and the average hours their merge requests waited for review (averaged, not summed).
+ACTIVITY_EXTRA = ("coverage_gained", "reviews_given", "review_wait_hours")
+ACTIVITY_AVERAGED = {"review_wait_hours"}
 GATE_COLS = ("block", "gate")
 GATE_STATES = ("done", "in_progress", "at_risk", "not_started")
 TRIAGE_COLS = ("id", "block", "failed_at", "triaged_at")
@@ -63,7 +76,8 @@ UNASSIGNED = "(unassigned)"
 # Tunable settings a project may override under "settings" in config.json.
 DEFAULT_SETTINGS = {"intermittent_window": 7, "bug_trend_weeks": 10, "stale_after_days": 3,
                     "test_history_runs": 10, "weeks": 6, "forecast_runs": 10, "stuck_days": 7,
-                    "gate_risk_days": 7, "overload_factor": 1.5, "scorecard_weeks": 4, "sparkline_weeks": 8}
+                    "gate_risk_days": 7, "overload_factor": 1.5, "scorecard_weeks": 4, "sparkline_weeks": 8,
+                    "member_weeks": 12}
 UNGROUPED = "(no subsystem)"
 
 STATUSES = ("PASS", "FAIL", "TIMEOUT", "ERROR")
@@ -183,6 +197,8 @@ def load(data_dir: Path) -> dict:
             "opened": _date(r["opened"], r["_where"]),
             "closed": closed,
             "owner": r.get("owner", ""),  # optional; otherwise the block's owner from owners.csv
+            "reporter": r.get("reporter", ""),  # optional: who filed it
+            "resolution": _choice(r, "resolution", BUG_RESOLUTIONS) if r.get("resolution") else "",
         })
 
     milestones = [m["name"] for m in config.get("milestones", [])]
@@ -269,6 +285,8 @@ def load(data_dir: Path) -> dict:
             row = {"week_end": _date(r["week_end"], r["_where"]), "owner": r["owner"]}
             for m in ACTIVITY_METRICS:
                 row[m] = _num(r[m], r["_where"], int) if r.get(m) else 0
+            for m in ACTIVITY_EXTRA:
+                row[m] = _num(r[m], r["_where"]) if r.get(m) else None
             activity.append(row)
 
     members = []
@@ -276,11 +294,66 @@ def load(data_dir: Path) -> dict:
         for r in read_csv(files["members"], MEMBER_COLS):
             if not r["name"]:
                 raise InputError(f"{r['_where']}: name is required")
-            members.append({"name": r["name"], "role": r.get("role", ""),
-                            "skills": [x.strip() for x in r.get("skills", "").split(";") if x.strip()],
+            skills = []
+            for x in r.get("skills", "").split(";"):  # "UVM:3; formal:2" or just "UVM; formal"
+                if not x.strip():
+                    continue
+                name, _, level = x.strip().partition(":")
+                lvl = _num(level.strip(), r["_where"], int) if level.strip() else None
+                if lvl is not None and not 1 <= lvl <= 3:
+                    raise InputError(f"{r['_where']}: skill level for '{name.strip()}' must be 1, 2 or 3")
+                skills.append({"name": name.strip(), "level": lvl})
+            members.append({"name": r["name"], "role": r.get("role", ""), "skills": skills,
                             "capacity": _num(r["capacity_hours"], r["_where"]) if r.get("capacity_hours") else None})
 
+    known = {o["owner"] for o in owners} | {m["name"] for m in members}
+
+    def person(r):
+        if known and r["owner"] not in known:
+            raise InputError(f"{r['_where']}: '{r['owner']}' is not in owners.csv or members.csv")
+        return r["owner"]
+
+    goals = []
+    if optional("goals"):
+        for r in read_csv(files["goals"], GOAL_COLS):
+            progress = _num(r["progress"], r["_where"]) if r.get("progress") else 0
+            if not 0 <= progress <= 100:
+                raise InputError(f"{r['_where']}: progress must be 0 to 100")
+            goals.append({"owner": person(r), "goal": r["goal"], "progress": progress,
+                          "due": _date(r["due"], r["_where"]) if r.get("due") else None,
+                          "status": _choice(r, "status", GOAL_STATES) if r.get("status") else ("done" if progress >= 100 else "on_track"),
+                          "note": r.get("note", "")})
+
+    blockers = []
+    if optional("blockers"):
+        for r in read_csv(files["blockers"], BLOCKER_COLS):
+            start = _date(r["start"], r["_where"])
+            end = _date(r["end"], r["_where"]) if r.get("end") else None
+            if end and end < start:
+                raise InputError(f"{r['_where']}: end is before start")
+            blockers.append({"owner": person(r), "reason": r["reason"], "start": start, "end": end, "note": r.get("note", "")})
+
+    leave = []
+    if optional("leave"):
+        for r in read_csv(files["leave"], LEAVE_COLS):
+            start, end = _date(r["start"], r["_where"]), _date(r["end"], r["_where"])
+            if end < start:
+                raise InputError(f"{r['_where']}: end is before start")
+            leave.append({"owner": person(r), "start": start, "end": end, "note": r.get("note", "")})
+
+    pulse = []
+    if optional("pulse"):
+        for r in read_csv(files["pulse"], PULSE_COLS):
+            row = {"week_end": _date(r["week_end"], r["_where"]), "owner": person(r)}
+            for q in PULSE_QUESTIONS:
+                v = _num(r[q], r["_where"], int) if r.get(q) else None
+                if v is not None and not 1 <= v <= 5:
+                    raise InputError(f"{r['_where']}: {q} must be 1 to 5")
+                row[q] = v
+            pulse.append(row)
+
     return {"config": config, "dir": data_dir, "runs": runs, "coverage": coverage, "members": members,
+            "goals": goals, "blockers": blockers, "leave": leave, "pulse": pulse,
             "coverage_history": coverage_history, "bugs": bugs, "testplan": testplan,
             "testplan_history": testplan_history, "owners": owners, "owner_targets": owner_targets,
             "gates": gates, "triage": triage, "worklog": worklog, "activity": activity}
@@ -1030,6 +1103,80 @@ def owner_weeks(data, tests, order, owner_of, weeks):
     }
 
 
+def _activity_week(rows, end_iso):
+    end = dt.date.fromisoformat(end_iso)
+    wk = [a for a in rows if end - dt.timedelta(days=7) < a["week_end"] <= end]
+    out = {"end": end_iso}
+    for m in ACTIVITY_METRICS:
+        out[m] = sum(a[m] for a in wk)
+    for m in ACTIVITY_EXTRA:
+        vals = [a[m] for a in wk if a.get(m) is not None]
+        out[m] = (round(sum(vals) / len(vals), 1) if m in ACTIVITY_AVERAGED else round(sum(vals), 1)) if vals else None
+    return out
+
+
+def _overlap_days(spans, end_iso, as_of, weekdays=False):
+    """Days in the week ending `end_iso` covered by any span (an open span runs to as_of)."""
+    end = dt.date.fromisoformat(end_iso)
+    days = set()
+    for sp in spans:
+        a, b = sp["start"], sp["end"] or as_of
+        for k in range(7):
+            d = end - dt.timedelta(days=k)
+            if a <= d <= b and (not weekdays or d.weekday() < 5):
+                days.add(d)
+    return len(days)
+
+
+def _pulse_week(rows, end_iso):
+    end = dt.date.fromisoformat(end_iso)
+    wk = [q for q in rows if end - dt.timedelta(days=7) < q["week_end"] <= end]
+    out = {"end": end_iso}
+    for q in PULSE_QUESTIONS:
+        vals = [r[q] for r in wk if r[q] is not None]
+        out[q] = round(sum(vals) / len(vals), 2) if vals else None
+    return out
+
+
+def _bugs_filed(bugs):
+    by_sev = Counter(b["severity"] for b in bugs)
+    res = Counter(b["resolution"] or "valid" for b in bugs)
+    return {"total": len(bugs), "by_severity": {s: by_sev[s] for s in SEVERITIES},
+            "valid": res["valid"], "rejected": res["rejected"], "duplicate": res["duplicate"]}
+
+
+def _team_summary(people, data, long_ends):
+    """Whole-team view: a roster row per person, a skills matrix and the team's average pulse."""
+    rows = []
+    for p in people:
+        last = p["weeks"][-1] if p["weeks"] else {}
+        rows.append({
+            "name": p["name"], "slug": p["slug"], "role": p["role"], "readiness": p["readiness"],
+            "tp": last.get("tp"), "ran": last.get("ran"), "target": last.get("target"),
+            "open": (last.get("plan_open", 0) + last.get("bugs_open", 0) + last.get("failing", 0)) if last else None,
+            "goals_done": sum(g["status"] == "done" for g in p["goals"]), "goals": len(p["goals"]),
+            "goals_overdue": sum(g["overdue"] for g in p["goals"]),
+            "blocked_now": sum(b["ongoing"] for b in p["blockers"]),
+            "on_leave": any(l["now"] for l in p["leave"]),
+            "pulse": p["pulse"][-1] if p["pulse"] else None,
+        })
+    skills = []
+    for p in people:
+        for sk in p["skills"]:
+            if sk["name"] not in skills:
+                skills.append(sk["name"])
+    matrix = [{"name": p["name"], "levels": {sk["name"]: (sk["level"] or 0) for sk in p["skills"]}} for p in people]
+    cover = {s: sum(1 for m in matrix if s in m["levels"]) for s in skills}
+    pulse = None
+    if data.get("pulse"):
+        pulse = [_pulse_week(data["pulse"], end) for end in long_ends]
+        for wk, end in zip(pulse, long_ends):
+            e = dt.date.fromisoformat(end)
+            wk["responses"] = sum(1 for q in data["pulse"] if e - dt.timedelta(days=7) < q["week_end"] <= e)
+    return {"rows": rows, "skills": skills, "matrix": matrix, "single_cover": [s for s in skills if cover[s] == 1],
+            "pulse": pulse, "size": len(people)}
+
+
 def build_member_payload(data: dict, links: dict) -> dict | None:
     """Progress for each team member, week by week, for the team member page.
 
@@ -1074,6 +1221,8 @@ def build_member_payload(data: dict, links: dict) -> dict | None:
                 plan_open[who][wi] += 1
 
     roster = {m["name"]: m for m in data.get("members", [])}
+    span = cfg["settings"]["member_weeks"]
+    long_ends = [(as_of - dt.timedelta(days=7 * w)).isoformat() for w in range(span - 1, -1, -1)]
     people = []
     for name in sorted({o["owner"] for o in data["owners"]}, key=str.lower):
         ow = owner_rows.get(name)
@@ -1116,11 +1265,28 @@ def build_member_payload(data: dict, links: dict) -> dict | None:
             "tests_now": len([t for t in mine if t["status"] != "NOT RUN"]),
             "gates": [row for row in gates["rows"] if row["block"] in blocks],
             "weeks": wk_rows, "failing": failing[:12], "failing_total": len(failing), "bugs": bugs,
-            "activity": [{"end": end, **{m: sum(a[m] for a in acts if dt.date.fromisoformat(end) - dt.timedelta(days=7) < a["week_end"] <= dt.date.fromisoformat(end))
-                                         for m in ACTIVITY_METRICS}} for end in card.get("spark_ends", [])] if acts else None,
+            "activity": [_activity_week(acts, end) for end in long_ends] if acts else None,
             "time": [{"end": d.isoformat(), "planned": sum(w["hours"] for w in logs if w["week_end"] == d and w["kind"] == "planned"),
                       "unplanned": sum(w["hours"] for w in logs if w["week_end"] == d and w["kind"] == "unplanned")}
-                     for d in sorted({w["week_end"] for w in logs})[-cfg["settings"]["sparkline_weeks"]:]] if logs else None,
+                     for d in sorted({w["week_end"] for w in logs})[-span:]] if logs else None,
+            "goals": [{**g, "due": g["due"].isoformat() if g["due"] else None,
+                       "overdue": bool(g["due"] and g["due"] < as_of and g["status"] not in ("done", "dropped"))}
+                      for g in data.get("goals", []) if g["owner"] == name],
+            "blockers": sorted(({"reason": b["reason"], "note": b["note"], "start": b["start"].isoformat(),
+                                 "end": b["end"].isoformat() if b["end"] else None, "ongoing": b["end"] is None or b["end"] > as_of,
+                                 "days": ((min(b["end"], as_of) if b["end"] else as_of) - b["start"]).days + 1}
+                                for b in data.get("blockers", []) if b["owner"] == name and b["start"] <= as_of),
+                               key=lambda b: (not b["ongoing"], b["start"]), reverse=False),
+            "blocked_days": [_overlap_days([b for b in data.get("blockers", []) if b["owner"] == name], end, as_of) for end in long_ends],
+            "leave": [{"start": l["start"].isoformat(), "end": l["end"].isoformat(), "note": l["note"],
+                       "now": l["start"] <= as_of <= l["end"], "upcoming": l["start"] > as_of}
+                      for l in data.get("leave", []) if l["owner"] == name and l["end"] >= as_of - dt.timedelta(days=7 * span)],
+            "leave_days": [_overlap_days([{**l, "end": l["end"]} for l in data.get("leave", []) if l["owner"] == name], end, as_of, weekdays=True) for end in long_ends],
+            "pulse": [_pulse_week([q for q in data.get("pulse", []) if q["owner"] == name], end) for end in long_ends]
+                     if any(q["owner"] == name for q in data.get("pulse", [])) else None,
+            "filed": _bugs_filed([b for b in data["bugs"] if b.get("reporter") == name])
+                     if any(b.get("reporter") for b in data["bugs"]) else None,
+            "long_ends": long_ends,
         })
     milestone = current_milestone(cfg)
     return {
@@ -1128,6 +1294,8 @@ def build_member_payload(data: dict, links: dict) -> dict | None:
         "milestone": milestone["name"], "due": milestone["due"].isoformat() if milestone["due"] else None,
         "need": milestone["need"], "gate_names": [g["name"] for g in gates["gates"]],
         "stuck_days": cfg["settings"]["stuck_days"], "people": people,
+        "team": _team_summary(people, data, long_ends),
+        "weeks_options": [w for w in (4, 8, 12) if w <= span] or [span],
         "generated": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
     }
 

@@ -1,0 +1,4 @@
+owner,goal,progress,due,status,note
+Farah,CPU DV 1.0 sign-off,80,2026-11-29,on_track,
+Gus,GPU functional coverage to 95%,65,2026-11-27,at_risk,
+Hana,LPDDR5 link ECC closure,90,2026-12-01,on_track,

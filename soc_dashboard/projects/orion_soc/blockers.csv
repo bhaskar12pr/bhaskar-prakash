@@ -1,0 +1,5 @@
+owner,reason,start,end,note
+Elif,RTL fix,2026-11-05,,DV-101 ECC decoder fix not delivered
+Ben,License wait,2026-11-01,2026-11-04,VIP license pool exhausted
+Asha,Compute queue,2026-11-15,,Overnight farm queue over 10h
+Chen,Spec question,2026-11-09,2026-11-12,Snoop filter eviction rule unclear

@@ -104,11 +104,30 @@ ORION = {
     },
     "triage": {"rows": 48, "start_hours": 34, "end_hours": 11, "waiting": 3},
     # members.csv: the team roster. Skills are separated by semicolons.
-    "members": [("Asha", "DV lead, memory subsystem", "UVM; formal; DDR protocols", 40),
-                ("Ben", "Senior DV engineer", "UVM; PCIe; USB", 40),
-                ("Chen", "DV engineer, CPU subsystem", "UVM; coherency; emulation", 40),
-                ("Dana", "DV engineer, platform", "UVM; security; low power", 32),
-                ("Elif", "DV engineer", "UVM; DDR PHY", 40)],
+    # Engineer tracking samples (goals, blockers, leave, pulse). Dates are days from AS_OF.
+    "tracking": {
+        "goals": [("Asha", "Close DDR ECC verification plan", 60, 18, "at_risk", "Double-bit ECC blocked on RTL fix"),
+                  ("Asha", "Mentor Elif on DDR PHY training", 70, 40, "on_track", ""),
+                  ("Ben", "PCIe Gen4 link training sign-off", 45, 10, "at_risk", "LTSSM recovery hangs"),
+                  ("Ben", "USB3 LPM coverage to 95%", 85, 18, "on_track", ""),
+                  ("Chen", "Coherency stress suite", 100, -5, "done", ""),
+                  ("Chen", "Learn emulation flow", 50, 30, "on_track", ""),
+                  ("Dana", "Secure boot verification", 90, 12, "on_track", ""),
+                  ("Elif", "u_ddr1 regression green", 40, 7, "at_risk", ""),
+                  ("Elif", "Formal for DDR refresh FSM", 20, -3, "on_track", "")],
+        "blockers": [("Elif", "RTL fix", -16, None, "DV-101 ECC decoder fix not delivered"),
+                     ("Ben", "License wait", -20, -17, "VIP license pool exhausted"),
+                     ("Asha", "Compute queue", -6, None, "Overnight farm queue over 10h"),
+                     ("Chen", "Spec question", -12, -9, "Snoop filter eviction rule unclear")],
+        "leave": [("Dana", -11, -7, "Annual leave"), ("Chen", 10, 14, "Annual leave"), ("Ben", -2, -2, "Sick day")],
+        "pulse_story": {"Asha": (4, 2, 3, +0.15, 0, -0.05), "Ben": (3, 3, 3, 0, -0.1, +0.1), "Chen": (3, 1, 4, 0, 0, 0.05),
+                        "Dana": (2, 1, 4, 0, 0, 0), "Elif": (3, 2, 4, 0, +0.3, -0.25)},
+    },
+    "members": [("Asha", "DV lead, memory subsystem", "UVM:3; formal:2; DDR protocols:3", 40),
+                ("Ben", "Senior DV engineer", "UVM:3; PCIe:3; USB:2; formal:1", 40),
+                ("Chen", "DV engineer, CPU subsystem", "UVM:2; coherency:3; emulation:1", 40),
+                ("Dana", "DV engineer, platform", "UVM:2; security:3; low power:2", 32),
+                ("Elif", "DV engineer", "UVM:2; DDR protocols:1; formal:1", 40)],
     "worklog": {"unplanned_rise": True},
     # (block, test) -> (signature index, only this instance or None)
     "sticky": {("ddr_ctrl", "ecc_double_bit"): (0, "u_ddr1"), ("pcie_ctrl", "completion_timeout"): (0, None)},
@@ -198,9 +217,16 @@ LYRA = {
         "mipi_csi": {"signoff": ("done", -1)},
     },
     "triage": {"rows": 30, "start_hours": 14, "end_hours": 8, "waiting": 1},
-    "members": [("Farah", "Senior DV engineer, CPU", "UVM; formal", 40),
-                ("Gus", "DV lead, multimedia", "UVM; image pipelines; emulation", 40),
-                ("Hana", "DV engineer, memory", "UVM; LPDDR5", 40)],
+    "tracking": {
+        "goals": [("Farah", "CPU DV 1.0 sign-off", 80, 8, "on_track", ""), ("Gus", "GPU functional coverage to 95%", 65, 6, "at_risk", ""),
+                  ("Hana", "LPDDR5 link ECC closure", 90, 10, "on_track", "")],
+        "blockers": [("Gus", "Compute queue", -4, None, "Emulation slot booked out")],
+        "leave": [("Hana", 3, 7, "Conference")],
+        "pulse_story": {"Farah": (3, 1, 4, 0, 0, 0), "Gus": (4, 2, 3, 0.1, 0.1, -0.1), "Hana": (3, 1, 4, 0, 0, 0)},
+    },
+    "members": [("Farah", "Senior DV engineer, CPU", "UVM:3; formal:2", 40),
+                ("Gus", "DV lead, multimedia", "UVM:3; image pipelines:3; emulation:2", 40),
+                ("Hana", "DV engineer, memory", "UVM:2; LPDDR5:3", 40)],
     "worklog": {"unplanned_rise": False},
     # pmu has no owner yet, so it shows as unassigned.
     "owners": [("Farah", "cpu_cluster"), ("Gus", "multimedia_ss"), ("Hana", "memory_ss"),
@@ -452,19 +478,54 @@ def worklog_rows(spec, rng):
 
 
 def activity_rows(spec, rng):
-    """Ten weeks of per-person activity: tests and assertions added, bugs found, failures
-    debugged and merge requests merged."""
+    """Twelve weeks of per-person activity: tests and assertions added, bugs found, failures
+    debugged, merge requests merged, coverage points gained, reviews given and review wait."""
+    rng = random.Random(spec["seed"] * 7 + 1)  # its own stream, so other sample files stay put
     people = sorted({o for o, _ in spec["owners"]})
     rows = []
     for i, person in enumerate(people):
         pace = 0.75 + 0.1 * (i % 4)  # people work at different, steady paces
-        for w in range(9, -1, -1):
+        for w in range(11, -1, -1):
             end = AS_OF - dt.timedelta(days=7 * w)
             wave = 1 + 0.25 * ((w + i) % 3 - 1)
             rows.append([end, person,
                          round(rng.uniform(6, 13) * pace * wave), round(rng.uniform(3, 11) * pace * wave),
-                         rng.randint(1, 5), round(rng.uniform(10, 20) * pace), rng.randint(2, 7)])
+                         rng.randint(1, 5), round(rng.uniform(10, 20) * pace), rng.randint(2, 7),
+                         round(rng.uniform(0.2, 2.4) * pace * wave, 1), rng.randint(1, 7), round(rng.uniform(4, 30), 1)])
     return rows
+
+
+def tracking_files(spec, out):
+    """goals.csv, blockers.csv, leave.csv and pulse.csv for the sample team."""
+    t = spec["tracking"]
+    rng = random.Random(spec["seed"] * 11 + 3)
+    day = lambda n: AS_OF + dt.timedelta(days=n)
+    write_csv(out / "goals.csv", ["owner", "goal", "progress", "due", "status", "note"],
+              [[o, g, p, day(d), st, n] for o, g, p, d, st, n in t["goals"]])
+    write_csv(out / "blockers.csv", ["owner", "reason", "start", "end", "note"],
+              [[o, r, day(a), day(b) if b is not None else "", n] for o, r, a, b, n in t["blockers"]])
+    write_csv(out / "leave.csv", ["owner", "start", "end", "note"], [[o, day(a), day(b), n] for o, a, b, n in t["leave"]])
+    rows = []
+    for person, (wl, bl, cf, dwl, dbl, dcf) in sorted(t["pulse_story"].items()):
+        for w in range(7, -1, -1):  # eight weekly check-ins drifting toward the story
+            k = 7 - w
+            vals = [wl + dwl * k + rng.uniform(-0.6, 0.6), bl + dbl * k + rng.uniform(-0.6, 0.6), cf + dcf * k + rng.uniform(-0.6, 0.6)]
+            rows.append([AS_OF - dt.timedelta(days=7 * w), person] + [max(1, min(5, round(v))) for v in vals])
+    write_csv(out / "pulse.csv", ["week_end", "owner", "workload", "blockers", "confidence"], rows)
+
+
+def bug_people(spec, bugs):
+    """Who filed each bug, and a few closed ones turned out rejected or duplicate."""
+    rng = random.Random(spec["seed"] * 13 + 5)
+    people = sorted({o for o, _ in spec["owners"]})
+    out = []
+    for row in bugs:
+        reporter = rng.choice(people)
+        resolution = "valid"
+        if row[4] == "closed" and rng.random() < 0.18:
+            resolution = rng.choice(["rejected", "duplicate"])
+        out.append(row + [reporter, resolution])
+    return out
 
 
 def write_project(spec):
@@ -483,6 +544,9 @@ def write_project(spec):
     if spec.get("bug_owner"):
         bug_header.append("owner")
         bugs = [row + [spec["bug_owner"].get(row[0], "")] for row in bugs]
+    if spec.get("owners") and spec.get("tracking"):
+        bug_header += ["reporter", "resolution"]
+        bugs = bug_people(spec, bugs)
     write_csv(out / files["bugs"], bug_header, bugs)
     plan = testplan_rows(spec, rng)
     write_csv(out / files["testplan"], ["id", "block", "feature", "item", "milestone", "status", "test"], plan)
@@ -502,7 +566,10 @@ def write_project(spec):
         if spec.get("members"):
             write_csv(out / "members.csv", ["name", "role", "skills", "capacity_hours"], spec["members"])
         write_csv(out / "engineer_activity.csv", ["week_end", "owner", "tests_added", "assertions_added",
-                                                  "bugs_found", "fails_debugged", "mrs_merged"], activity_rows(spec, rng))
+                                                  "bugs_found", "fails_debugged", "mrs_merged",
+                                                  "coverage_gained", "reviews_given", "review_wait_hours"], activity_rows(spec, rng))
+        if spec.get("tracking"):
+            tracking_files(spec, out)
     if spec.get("worklog") and spec.get("owners"):
         write_csv(out / "worklog.csv", ["week_end", "owner", "kind", "label", "hours"], worklog_rows(spec, rng))
     print(f"Wrote {out}")

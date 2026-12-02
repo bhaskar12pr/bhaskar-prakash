@@ -589,11 +589,11 @@ class MemberPageTest(unittest.TestCase):
         self.assertEqual(names, sorted(names, key=str.lower))
         asha = next(p for p in m["people"] if p["name"] == "Asha")
         self.assertEqual(asha["role"], "DV lead, memory subsystem")
-        self.assertIn("UVM", asha["skills"])
+        self.assertIn({"name": "UVM", "level": 3}, asha["skills"])
         last = asha["weeks"][-1]
         for key in ("tp", "ran", "target", "plan_open", "bugs_open", "failing", "fixed", "new_fail"):
             self.assertIn(key, last)
-        self.assertEqual(len(asha["activity"]), 8)
+        self.assertEqual(len(asha["activity"]), 12)  # member_weeks
         self.assertTrue(all(b["status"] in ("open", "fixed") for b in asha["bugs"]))
         self.assertTrue(all(g["block"] in asha["blocks"] for g in asha["gates"]))
 
@@ -607,6 +607,65 @@ class MemberPageTest(unittest.TestCase):
             self.assertTrue(Path(tmp, "orion-team.html").exists())
             self.assertIn('"team_href":"orion-team.html"', out.read_text())
             self.assertIn('"team":"orion-team.html"', Path(tmp, "orion-regression.html").read_text())
+
+
+class TrackingTest(unittest.TestCase):
+    def payload(self):
+        return socdash.build_member_payload(socdash.load(ORION), {})
+
+    def person(self, name):
+        return next(p for p in self.payload()["people"] if p["name"] == name)
+
+    def test_goals_blockers_leave_pulse_and_filed_bugs(self):
+        elif_ = self.person("Elif")
+        self.assertTrue(any(g["overdue"] for g in elif_["goals"]))  # a due date before as-of, not done
+        rtl = next(b for b in elif_["blockers"] if b["reason"] == "RTL fix")
+        self.assertTrue(rtl["ongoing"])
+        self.assertEqual(rtl["days"], 17)  # started 16 days before as-of, counted inclusively
+        self.assertEqual(len(elif_["blocked_days"]), 12)
+        self.assertEqual(elif_["blocked_days"][-1], 7)
+        self.assertEqual(elif_["pulse"][-1]["confidence"], 2)
+        self.assertEqual(elif_["filed"]["total"], sum(elif_["filed"]["by_severity"].values()))
+        chen = self.person("Chen")
+        self.assertTrue(any(l["upcoming"] for l in chen["leave"]))
+
+    def test_activity_extras_are_summed_or_averaged(self):
+        rows = [{"week_end": D(2026, 11, 14), "owner": "a", "tests_added": 1, "assertions_added": 0, "bugs_found": 0,
+                 "fails_debugged": 0, "mrs_merged": 0, "coverage_gained": 1.5, "reviews_given": 2, "review_wait_hours": 10},
+                {"week_end": D(2026, 11, 13), "owner": "a", "tests_added": 2, "assertions_added": 0, "bugs_found": 0,
+                 "fails_debugged": 0, "mrs_merged": 0, "coverage_gained": 0.5, "reviews_given": 1, "review_wait_hours": 20}]
+        wk = socdash._activity_week(rows, "2026-11-14")
+        self.assertEqual((wk["tests_added"], wk["coverage_gained"], wk["reviews_given"], wk["review_wait_hours"]), (3, 2.0, 3, 15.0))
+
+    def test_leave_counts_weekdays_only(self):
+        # The week ending Sat Nov 21 runs Sun Nov 15 to Sat Nov 21; leave Sat Nov 14 to Fri Nov 20
+        # overlaps it on Nov 15-20: six days, five of them weekdays.
+        spans = [{"start": D(2026, 11, 14), "end": D(2026, 11, 20)}]
+        self.assertEqual(socdash._overlap_days(spans, "2026-11-21", D(2026, 11, 21), weekdays=True), 5)
+        self.assertEqual(socdash._overlap_days(spans, "2026-11-21", D(2026, 11, 21)), 6)
+
+    def test_team_summary_roster_skills_and_pulse(self):
+        team = self.payload()["team"]
+        self.assertEqual([r["name"] for r in team["rows"]], sorted(r["name"] for r in team["rows"]))
+        self.assertIn("UVM", team["skills"])
+        self.assertNotIn("UVM", team["single_cover"])
+        self.assertIn("coherency", team["single_cover"])
+        self.assertTrue(all(w["responses"] >= 0 for w in team["pulse"]))
+
+    def test_tracking_input_errors(self):
+        cases = [("goals.csv", "owner,goal,progress\nAsha,x,140\n", "progress must be 0 to 100"),
+                 ("pulse.csv", "week_end,owner,workload\n2026-11-21,Asha,9\n", "workload must be 1 to 5"),
+                 ("blockers.csv", "owner,reason,start,end\nAsha,x,2026-11-10,2026-11-01\n", "end is before start"),
+                 ("leave.csv", "owner,start,end\nZed,2026-11-10,2026-11-11\n", "'Zed' is not in owners.csv or members.csv"),
+                 ("members.csv", "name,skills\nAsha,UVM:7\n", "skill level for 'UVM' must be 1, 2 or 3")]
+        for name, text, message in cases:
+            with tempfile.TemporaryDirectory() as tmp:
+                proj = Path(tmp, "p")
+                shutil.copytree(ORION, proj)
+                (proj / name).write_text(text)
+                with self.assertRaises(socdash.InputError, msg=name) as ctx:
+                    socdash.load(proj)
+                self.assertIn(message, str(ctx.exception))
 
 
 class SafetyTest(unittest.TestCase):
