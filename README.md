@@ -13,7 +13,7 @@ libraries, plus a pytest regression that runs everything.
 | **numpy** | Bit-accurate FIR reference model (`models.py`) |
 | **systemrdl-compiler** | Register spec → Python register model (`regmodel.py`) |
 | **PeakRDL** | Register spec → C header, HTML, UVM RAL, IP-XACT, RTL (`make regs`) |
-| **pyslang** | RTL elaboration, port/parameter extraction (`rtl_inspect.py`) |
+| **pyslang** | Full SystemVerilog elaboration and design database (`design_db.py`, `rtl_inspect.py`) |
 | **vcdvcd** | Waveform summaries (`waves.py`) |
 | **pytest / pytest-xdist** | Parallel, parameterized regression (`tests/`) |
 | **Icarus Verilog / Verilator** | Simulation / lint |
@@ -25,6 +25,7 @@ rtl/                       Designs under test (Verilog-2005)
   sync_fifo.v              parameterized FWFT synchronous FIFO
   fir_filter.v             4-tap signed FIR, parameterized coefficients
   axil_timer.v             AXI4-Lite timer peripheral with IRQ
+  mini_soc/                complex SystemVerilog SoC (see "Parsing complex RTL")
 regs/soc_timer.rdl         SystemRDL register map (source of truth for axil_timer)
 tb/                        cocotb testbenches (one module per DUT/methodology)
   sync_fifo_tb.py          directed + constrained-random + functional coverage
@@ -36,6 +37,7 @@ src/python_for_soc_verification/
   regmodel.py              RegisterMap / Register / Field from SystemRDL
   regaccess.py             RegisterBlock: read/write registers by name over AXI-Lite
   models.py                FifoModel, fir_reference
+  design_db.py             elaborated-design database: hierarchy, params, types, FSMs, SVA, diagnostics (CLI)
   rtl_inspect.py           pyslang-based RTL inspector (CLI)
   waves.py                 VCD summary (CLI)
 tests/                     pytest regression
@@ -102,12 +104,92 @@ interrupt, write-1-to-clear, masking and SLVERR on unmapped addresses.
 two's-complement wrap) for random input with random `in_valid` gaps, and runs
 under three coefficient sets via pytest parameters.
 
+## Parsing complex RTL
+
+`rtl/mini_soc/` is a deliberately feature-dense SystemVerilog design (about
+520 lines): a package with packed structs, enums and an unpacked array of
+structs as an address map; an interface with modports and embedded SVA;
+interface arrays as module ports; generate loops; lowRISC-style `FF` and
+`ASSERT` macros from an include file; elaboration-time `$error` checks; a
+round-robin arbiter, crossbar, SRAM slaves and a DMA engine with an
+enum-typed FSM.
+
+```
+mini_soc_top  (2 external masters + DMA  ->  crossbar  ->  4 SRAMs)
+  m_bus[0..2], s_bus[0..3] : simple_bus_if
+  u_dma                    : dma_engine
+  u_xbar                   : bus_xbar #(NM=3)
+    g_arb[0..3].u_arb      : rr_arbiter #(N=3)
+  g_sram[0..3].u_sram      : sram_slave #(LATENCY = 1, 2, 3, 5 from soc_pkg)
+```
+
+How different tools handle it:
+
+| Tool | Result |
+|---|---|
+| **pyslang** | Elaborates fully, 0 diagnostics; also caught a redundant `unique case` + `default` that Verilator missed |
+| Verilator 5.020 `--lint-only -Wall` | Clean |
+| pyverilog | Fails: Verilog-2005 only (`int unsigned`, packages, interfaces) |
+| Icarus Verilog 12 | Fails: unpacked array of structs as a parameter |
+
+`design_db.DesignDB` turns the elaborated design into Python data:
+
+```python
+from python_for_soc_verification.design_db import DesignDB
+db = DesignDB.from_filelist("rtl/mini_soc/files.f", params={"NUM_EXT": 4})
+db.instance("mini_soc_top.g_sram[3].u_sram").parameters["LATENCY"]   # '5'
+db.types["soc_pkg::req_t"].fields      # [('addr', 32), ('wdata', 32), ('strb', 4), ('write', 1)]
+db.fsms                                # u_dma.state_q: DMA_IDLE ... DMA_ERROR
+db.assertions                          # 34 labeled SVA assertions with their instance paths
+db.diagnostics                         # compile and analysis-pass findings, with codes
+```
+
+```bash
+make analyze               # hierarchy, types, FSMs, assertions for the mini SoC
+python -m python_for_soc_verification.design_db rtl/mini_soc/files.f --tree -G NUM_EXT=6
+```
+
+`tests/test_complex_rtl.py` checks the elaborated structure: instance counts
+after generate, parameters resolved from package arrays, top-parameter
+overrides propagating down the hierarchy, struct and enum layouts, FSM
+extraction, assertions per instance, and `SYNTHESIS` define handling. It
+also plants 14 common RTL bugs in a copy of the design and checks that each
+is reported with the right diagnostic code:
+
+| Injected bug | Diagnostic |
+|---|---|
+| typo in a signal or struct field | `UnknownMember` |
+| wrong port name on an instance | `PortDoesNotExist` |
+| missing `import soc_pkg::*` | `UndeclaredIdentifier` |
+| width truncation | `WidthTruncate` |
+| driving a modport input | `InputPortAssign` |
+| `assign` and `always_ff` driving the same variable | `MixedVarAssigns` (analysis pass) |
+| bad parameter that trips an elaboration `$error` | `ErrorTask` |
+| integer assigned to an enum | `NoImplicitConversion` |
+| misspelled module | `UnknownModule` |
+| interface array size mismatch | `PortConnDimensionsMismatch` |
+| missing `endmodule` | `ExpectedToken` |
+| undefined macro | `UnknownDirective` |
+| `unique case` with `default` | `CaseRedundantDefault` |
+
+### Industrial RTL: lowRISC Ibex
+
+`make ibex` clones the [Ibex](https://github.com/lowRISC/ibex) RISC-V core
+and elaborates `ibex_top` (about 55k lines, 230 files including the lowRISC
+primitives) in about 0.3 s with 0 errors, in the default configuration and
+in a maximum configuration (`SecureIbex` lockstep, I-cache, PMP, bitmanip,
+branch predictor). In the maximum configuration it builds 247 instances,
+including the shadow core. It finds the controller and load/store FSMs and
+about 270 assertions in the active configuration.
+
 ## Regression
 
-`pytest -n auto` runs 29 tests: 11 simulation configurations across the four
-testbenches, Verilator lint and pyslang elaboration of every RTL file,
-interface checks (RTL ports vs. the AXI-Lite bus model, address width vs.
-register map), PeakRDL generator runs, and unit tests for the models.
+`pytest -n auto` runs 58 tests (60 with an Ibex checkout): 11 simulation
+configurations across the four testbenches, Verilator lint and pyslang
+elaboration of every RTL file, interface checks (RTL ports vs. the AXI-Lite
+bus model, address width vs. register map), PeakRDL generator runs, unit
+tests for the models, and the complex-RTL elaboration and bug-injection
+tests.
 
 Each testbench was checked against injected RTL bugs (overflow writes, pointer
 errors, wrong tap, W1C clearing on any write, ignored byte strobes, missing

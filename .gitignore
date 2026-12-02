@@ -11,3 +11,5 @@ sim_build/
 *.fst
 results.xml
 build/
+parser.out
+parsetab.py
