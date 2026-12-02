@@ -81,6 +81,8 @@ header.top { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: end; j
 }
 .chip:hover { border-color: var(--accent); }
 .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--surface); }
+.chip[aria-pressed="true"] .muted { color: inherit; opacity: .8; }
+.more { font: 500 .84rem var(--font-body); color: var(--accent); background: none; border: 1px solid var(--line); border-radius: 4px; padding: 6px 12px; cursor: pointer; justify-self: start; margin-top: 8px; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* KPI strip */
@@ -344,3 +346,23 @@ a.person-link:hover { color: var(--accent); text-decoration-color: currentColor;
 
 .linkish { font: 500 .86rem var(--font-body); background: none; border: 0; padding: 4px 2px; min-height: 24px; color: var(--accent); cursor: pointer; text-align: left; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
 .linkish:hover { text-decoration-color: currentColor; }
+
+/* Check-ins (team and regression pages) */
+.ci-list { display: grid; }
+.ci-item { display: grid; gap: 3px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: .84rem; min-width: 0; }
+.ci-item:last-child { border-bottom: 0; }
+.ci-head { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; min-width: 0; }
+.ci-title { font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+a.ci-title { text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+a.ci-title:hover { color: var(--accent); text-decoration-color: currentColor; }
+.ci-meta, .ci-impact { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; font-size: .78rem; }
+.ipl { font-size: .76rem; color: var(--accent); }
+a.ipl { text-decoration: none; }
+a.ipl:hover { text-decoration: underline; }
+.pill.kind-rtl_fix, .pill.kind-tb, .pill.kind-test, .pill.kind-env, .pill.kind-doc, .pill.kind-other { color: var(--ink); background: var(--sunken); }
+.pill.kind-rtl_fix::before, .pill.kind-tb::before, .pill.kind-test::before, .pill.kind-env::before, .pill.kind-doc::before, .pill.kind-other::before { display: none; }
+.sus { font-size: .78rem; display: block; }
+.sus a { color: var(--accent); }
+.tests tr:has(+ .sus-row) td { border-bottom: 0; }
+.sus-row td { padding-top: 0 !important; }
+.ci-cal-svg { width: auto !important; max-width: none; height: auto; display: block; }

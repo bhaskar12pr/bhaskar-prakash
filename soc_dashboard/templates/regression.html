@@ -62,14 +62,12 @@ section.band { scroll-margin-top: 64px; }
 
 .filters { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .filters input { font: .85rem var(--font-body); padding: 5px 9px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); color: var(--ink); min-width: 0; width: 230px; max-width: 100%; }
-.chip[aria-pressed="true"] .muted { color: inherit; opacity: .8; }
 .tests { min-width: 1060px; }
 .tests td { vertical-align: middle; }
 .where { font: .76rem var(--font-mono); color: var(--muted); white-space: nowrap; }
 .strip span.none { background: transparent; border: 1px dashed var(--line); }
 .tag-new { font: 600 .66rem var(--font-body); text-transform: uppercase; letter-spacing: .06em; color: var(--fail-ink); margin-left: 6px; }
 .tag-fixed { font: 600 .66rem var(--font-body); text-transform: uppercase; letter-spacing: .06em; color: var(--pass-ink); margin-left: 6px; }
-.more { font: 500 .84rem var(--font-body); color: var(--accent); background: none; border: 1px solid var(--line); border-radius: 4px; padding: 6px 12px; cursor: pointer; justify-self: start; }
 .kpi .bar { display: flex; height: 8px; border-radius: 2px; overflow: hidden; background: var(--sunken); margin-top: 4px; }
 .kpi .bar span { display: block; height: 100%; }
 .legend i.dash { width: 14px; height: 0; border-top: 2px dashed currentColor; border-radius: 0; }
@@ -124,7 +122,7 @@ section.band { scroll-margin-top: 64px; }
 
   <nav class="jump" aria-label="Sections on this page">
     <div class="crumbs" id="crumbs"></div>
-    <div class="jump-links"><a href="#sec-tree">Hierarchy</a><a href="#sec-week">This week</a><a href="#sec-progress">Progress</a><a href="#sec-failures">Failures</a><a href="#owners-band" id="jump-owners">Owners</a><a href="#tests-band">Tests</a></div>
+    <div class="jump-links"><a href="#sec-tree">Hierarchy</a><a href="#sec-week">This week</a><a href="#sec-progress">Progress</a><a href="#sec-changes" id="jump-changes">Check-ins</a><a href="#sec-failures">Failures</a><a href="#owners-band" id="jump-owners">Owners</a><a href="#tests-band">Tests</a></div>
   </nav>
 
   <div class="kpis" id="kpis"></div>
@@ -165,6 +163,15 @@ section.band { scroll-margin-top: 64px; }
           <span class="legend"><span><i style="background:var(--accent);height:2px"></i>pass rate</span><span><i class="dash" style="color:var(--accent)"></i>trend to target</span></span></div>
         <div id="ratechart"></div>
       </div>
+    </div>
+  </section>
+
+  <section class="band" id="sec-changes" hidden>
+    <div class="band-head"><h2>What changed in this run</h2><p id="chg-note"></p></div>
+    <div class="panel">
+      <div class="panel-head"><h3 id="chg-title">Check-ins</h3><div class="filters" id="chg-filters" role="group" aria-label="Filter check-ins"></div></div>
+      <div class="ci-list" id="chg-list"></div>
+      <button type="button" class="more" id="chg-more" hidden></button>
     </div>
   </section>
 
@@ -575,6 +582,78 @@ section.band { scroll-margin-top: 64px; }
     $("fail-note").textContent = total + " failing test" + (total === 1 ? "" : "s") + " in " + byId[sel].name + " at " + D.runs[V].run + (C >= 0 ? ", " + nNew + " of them passing in " + D.runs[C].run : "") + ". Days count from the first failing run of the current streak.";
   }
 
+
+  /* ---------- check-ins: what landed in the viewed run, and likely causes of new failures ---------- */
+  var CI = D.checkins, chgFilter = "here", chgLimit = 12;
+  function ipNode(ip) { return D.ip_nodes && D.ip_nodes[ip]; }
+  function under(id, root) { return root === "all" || id === root || id.indexOf(root + "--") === 0; }
+  function touches(c, id) { return c.ips.some(function (ip) { var n = ipNode(ip); return n && (under(n, id) || under(id, n)); }); }
+  function safeHref(u) { return /^https?:\/\//i.test(u || "") ? u : null; }
+  function ciNode(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function ciItem(c) {
+    var it = ciNode("div", "ci-item"), head = ciNode("div", "ci-head");
+    head.appendChild(ciNode("span", "pill kind-" + c.kind, c.kind.replace("_", " ")));
+    var href = safeHref(c.link), t;
+    if (href) { t = ciNode("a", "ci-title", c.title); t.href = href; t.target = "_blank"; t.rel = "noopener noreferrer"; } else t = ciNode("span", "ci-title", c.title);
+    head.appendChild(t); head.appendChild(ciNode("span", "muted mono", c.id)); it.appendChild(head);
+    var meta = ciNode("div", "ci-meta");
+    if (D.links.team) { var a = ciNode("a", "person-link", c.owner); a.href = D.links.team + "#" + slug(c.owner); meta.appendChild(a); } else meta.appendChild(ciNode("b", null, c.owner));
+    meta.appendChild(ciNode("span", "muted", c.time.replace("T", " ")));
+    c.ips.forEach(function (ip) {
+      var n = ipNode(ip);
+      if (n) { var b = ciNode("button", "linkish mono ipl", ip); b.type = "button"; b.setAttribute("data-node", n); b.title = "Show " + ip + " here"; meta.appendChild(b); }
+      else meta.appendChild(ciNode("span", "mono ipl", ip));
+    });
+    if (c.fixes.length) meta.appendChild(ciNode("span", "muted", "fixes " + c.fixes.join(", ")));
+    it.appendChild(meta);
+    var imp = ciNode("div", "ci-impact");
+    imp.appendChild(ciNode("span", "num", "Its IPs: " + c.before_pass + "/" + c.before_ran + " → " + c.after_pass + "/" + c.after_ran + " passing"));
+    if (c.fixed.length) { var f = ciNode("span", "up", "+" + c.fixed.length + " now passing"); f.title = c.fixed.join(", "); imp.appendChild(f); }
+    if (c.broke.length) { var b2 = ciNode("span", "down", c.broke.length + " new failure" + (c.broke.length === 1 ? "" : "s")); b2.title = c.broke.join(", "); imp.appendChild(b2); }
+    if (c.flaky.length) { var fl = ciNode("span", "muted", c.flaky.length + " flaky"); fl.title = c.flaky.join(", "); imp.appendChild(fl); }
+    it.appendChild(imp);
+    return it;
+  }
+  function renderChanges() {
+    if (!CI) { $("sec-changes").hidden = true; $("jump-changes").hidden = true; return; }
+    $("sec-changes").hidden = false;
+    var inRun = CI.filter(function (c) { return c.run_index === V; });
+    var here = inRun.filter(function (c) { return touches(c, sel); });
+    var pick = chgFilter === "here" ? here : chgFilter === "red" ? here.filter(function (c) { return c.broke.length; }) : chgFilter === "fixed" ? here.filter(function (c) { return c.fixed.length; }) : inRun;
+    var fb = $("chg-filters"); fb.textContent = "";
+    [["here", "In " + byId[sel].name, here.length], ["fixed", "Tests passing after", here.filter(function (c) { return c.fixed.length; }).length],
+     ["red", "Followed by new failures", here.filter(function (c) { return c.broke.length; }).length], ["run", "Whole run", inRun.length]].forEach(function (f) {
+      var b = ciNode("button", "chip", f[1] + " "); b.type = "button"; b.setAttribute("aria-pressed", String(chgFilter === f[0])); b.setAttribute("data-chg", f[0]);
+      b.appendChild(ciNode("span", "muted", String(f[2]))); fb.appendChild(b);
+    });
+    $("chg-title").textContent = "Check-ins landed in " + D.runs[V].run;
+    var list = $("chg-list"); list.textContent = "";
+    pick.slice(0, chgLimit).forEach(function (c) { list.appendChild(ciItem(c)); });
+    if (!pick.length) list.appendChild(ciNode("p", "empty", inRun.length ? "No check-ins here landed in this run." : "No check-ins landed in this run."));
+    var more = $("chg-more"); more.hidden = pick.length <= chgLimit; more.textContent = "Show all " + pick.length;
+    var pending = CI.filter(function (c) { return c.run_index == null; }).length;
+    $("chg-note").textContent = "Check-ins made after the run before " + D.runs[V].run + " and before its cut-off. \"Its IPs\" compares passing tests in the check-in's IPs with the run before; other check-ins in the same run share the credit or blame, and tests that were already flipping count as flaky, not new failures." +
+      (V === L && pending ? " " + pending + " newer check-in" + (pending === 1 ? " has" : "s have") + " not reached a run yet." : "");
+  }
+  // Where a failure streak started, skipping runs where the test did not run (matches socdash.py).
+  function streakStart(t, i) {
+    var f = i;
+    for (var j = i - 1; j >= 0; j--) { var d = t.hist[j]; if (d === "-") continue; if (d === "P") break; f = j; }
+    return f;
+  }
+  var SCORE = { 3: "named this test", 2: "touched its instance", 1: "touched its module" };
+  function suspectsHtml(t, x) {
+    if (!CI || !t.sus || !failing(x.a)) return "";
+    var s0 = streakStart(t, V), s = t.sus[String(s0)];
+    if (!s) return "";
+    return "<span class=\"sus\"><b>Likely cause" + (s.flaky ? " (low confidence: it was flipping before)" : "") + ":</b> <span class=\"muted\">check-ins since it last passed,</span> " + s.c.map(function (p) {
+      var c = CI[p[0]], href = safeHref(c.link);
+      var label = esc(c.id) + " " + esc(c.owner);
+      return (href ? "<a href=\"" + esc(href) + "\" target=\"_blank\" rel=\"noopener noreferrer\" title=\"" + esc(c.title) + "\">" + label + "</a>" : "<span title=\"" + esc(c.title) + "\">" + label + "</span>") +
+        " <span class=\"muted\">(" + SCORE[p[1]] + ")</span>";
+    }).join(", ") + "</span>";
+  }
+
   /* ---------- owners ---------- */
   function renderOwners() {
     if (!O || !W.length) { $("owners-band").hidden = true; $("jump-owners").hidden = true; return; }
@@ -697,6 +776,8 @@ section.band { scroll-margin-top: 64px; }
         "<td class=\"mono\" style=\"font-size:.78rem;white-space:nowrap\">" + esc(sinceRun(t, V) || "–") + "</td>" +
         (O ? "<td class=\"own\">" + esc(t.o) + "</td>" : "") +
         "<td class=\"sig\" style=\"max-width:360px\">" + esc(t.sigAt[V] || "") + "</td></tr>";
+      var sus = suspectsHtml(t, x);
+      if (sus) h += "<tr class=\"sus-row\"><td colspan=\"" + (7 + (depth < 3 ? 1 : 0) + (O ? 1 : 0)) + "\">" + sus + "</td></tr>";
     });
     $("tests").innerHTML = h + "</tbody></table>";
   }
@@ -719,7 +800,7 @@ section.band { scroll-margin-top: 64px; }
   function renderAll() {
     COUNTS = countsAt(V, C);
     renderControls(); renderHeader(); renderWave(); renderKpis(); renderWeeks(); renderDigest(); renderBurnup(); renderRateChart();
-    renderFailures(); renderOwners(); renderTree(); renderFilters(); renderTests();
+    renderChanges(); renderFailures(); renderOwners(); renderTree(); renderFilters(); renderTests();
     $("footer").textContent = "Generated " + D.generated + " by socdash.py. Forecasts fit a straight line to the last runs and are a guide, not a promise. Instances are grouped by the CSV's subsystem and instance columns, or by \"subsystems\" in config.json.";
   }
   function select(id) {
@@ -737,8 +818,10 @@ section.band { scroll-margin-top: 64px; }
   $("run-view").addEventListener("change", function (e) { V = +e.target.value; setRuns(); limit = 40; renderAll(); });
   $("run-cmp").addEventListener("change", function (e) { cmpChoice = e.target.value; setRuns(); renderAll(); });
   document.addEventListener("click", function (e) {
-    var t = e.target.closest("[data-node],[data-toggle],[data-filter],[data-week],[data-owner],[data-clear-owner],[data-view],[data-latest],#more,#expand-all,#collapse-all");
+    var t = e.target.closest("[data-chg],#chg-more,[data-node],[data-toggle],[data-filter],[data-week],[data-owner],[data-clear-owner],[data-view],[data-latest],#more,#expand-all,#collapse-all");
     if (!t) return;
+    if (t.hasAttribute("data-chg")) { chgFilter = t.getAttribute("data-chg"); chgLimit = 12; renderChanges(); return; }
+    if (t.id === "chg-more") { chgLimit = Infinity; renderChanges(); return; }
     if (t.hasAttribute("data-latest")) { V = L; cmpChoice = "prev"; setRuns(); renderAll(); return; }
     if (t.hasAttribute("data-week")) { week = +t.getAttribute("data-week"); renderWeeks(); renderDigest(); renderOwners(); return; }
     if (t.hasAttribute("data-view")) { view = t.getAttribute("data-view"); renderFilters(); renderTests(); return; }
@@ -762,8 +845,8 @@ section.band { scroll-margin-top: 64px; }
   function jump(id) { var e = $(id); if (e) e.scrollIntoView({ block: "start" }); }
   Quick.setup(function () {
     var items = [];
-    [["sec-tree", "Hierarchy"], ["sec-week", "This week"], ["sec-progress", "Progress and forecast"], ["sec-failures", "Failures"], ["owners-band", "Owners"], ["tests-band", "Tests"]].forEach(function (s) {
-      if (s[0] === "owners-band" && !O) return;
+    [["sec-tree", "Hierarchy"], ["sec-week", "This week"], ["sec-progress", "Progress and forecast"], ["sec-changes", "What changed in this run"], ["sec-failures", "Failures"], ["owners-band", "Owners"], ["tests-band", "Tests"]].forEach(function (s) {
+      if ((s[0] === "owners-band" && !O) || (s[0] === "sec-changes" && !CI)) return;
       items.push({ kind: "Section", rank: 0, label: s[1], sub: "Jump to section", go: function () { jump(s[0]); } });
     });
     var RANK = { project: 1, subsystem: 2, module: 3, instance: 4 };
@@ -780,10 +863,15 @@ section.band { scroll-margin-top: 64px; }
       items.push({ kind: "Test", rank: 6, label: t.test, sub: t.ss + " › " + t.mod + (t.inst !== t.mod ? " › " + t.inst : ""), go: function () {
         ownerFilter = null; filter = "all"; query = t.test; $("search").value = t.test; select(t.n); jump("tests-band"); } });
     });
+    if (CI) CI.forEach(function (c) {
+      if (c.run_index == null) return;
+      items.push({ kind: "Check-in", rank: 7, label: c.id + " " + c.title, sub: c.owner + " · " + c.ips.join(", ") + " · " + D.runs[c.run_index].run, go: function () {
+        V = c.run_index; cmpChoice = "prev"; setRuns(); chgFilter = "run"; select("all"); jump("sec-changes"); } });
+    });
     if (D.links.project) items.push({ kind: "Page", rank: 0, label: D.project + " dashboard", sub: "Open the project dashboard", go: function () { location.href = D.links.project; } });
     if (D.links.home) items.push({ kind: "Page", rank: 0, label: "All projects", sub: "Open the overview", go: function () { location.href = D.links.home; } });
     return items;
-  }, document.querySelector(".jump-links"), "Search subsystems, modules, instances, tests, owners…");
+  }, document.querySelector(".jump-links"), "Search subsystems, modules, instances, tests, owners, check-ins…");
 
   window.addEventListener("hashchange", function () { select(location.hash.replace(/^#/, "") || "all"); });
   setRuns();

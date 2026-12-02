@@ -514,6 +514,63 @@ def tracking_files(spec, out):
     write_csv(out / "pulse.csv", ["week_end", "owner", "workload", "blockers", "confidence"], rows)
 
 
+def checkin_rows(spec, out):
+    """Check-ins (merge requests) that line up with the regression history: fixes land just
+    before tests start passing, some routine changes coincide with new failures, a few close
+    bugs, and the rest is everyday work on each person's IPs."""
+    import socdash
+    rng = random.Random(spec["seed"] * 17 + 9)
+    data = socdash.load(out)
+    order, status = socdash.test_status_by_run(data)
+    dates = [d for _, d in order]
+    owner_of = socdash.owner_lookup(data["owners"])
+    mine = {}
+    for (ss, mod, inst, test) in status:
+        mine.setdefault(owner_of(ss, mod, inst, test), set()).add((mod, inst))
+    people = sorted(p for p in mine if p != socdash.UNASSIGNED)
+    project = spec["folder"].replace("_", "-")
+    rows, n = [], [1200]
+
+    def add(who, day, ips, title, kind, tests="", fixes=""):
+        n[0] += rng.randint(1, 4)
+        when = dt.datetime.combine(day, dt.time(rng.randint(9, 18), rng.choice([0, 15, 30, 45])))
+        rows.append([f"!{n[0]}", who, when.strftime("%Y-%m-%d %H:%M"), ";".join(ips), title,
+                     f"https://gitlab.example.com/{project}/dv/-/merge_requests/{n[0]}", kind, tests, fixes])
+
+    for (ss, mod, inst, test), st in sorted(status.items()):
+        who = owner_of(ss, mod, inst, test)
+        if who == socdash.UNASSIGNED:
+            continue
+        for i in range(1, len(dates)):
+            a, b = st.get(i - 1), st.get(i)
+            if a not in (None, "PASS") and b == "PASS" and rng.random() < 0.6:
+                add(who, dates[i], [f"{mod}/{inst}"], f"Fix {test} on {inst}: correct scoreboard expectation",
+                    rng.choice(["test", "tb"]), tests=test)
+            elif a == "PASS" and b not in (None, "PASS") and rng.random() < 0.3:
+                add(who, dates[i], [f"{mod}/{inst}"], f"Rework {test} stimulus for new {inst} config", "test", tests=test)
+    for b in data["bugs"]:
+        if b["closed"] and dates[0] <= b["closed"] <= dates[-1]:
+            who = b.get("owner") or owner_of(data["config"]["block_subsystem"].get(b["block"], ""), b["block"])
+            if who in people:
+                inst = next((i for m, i in sorted(mine[who]) if m == b["block"]), b["block"])
+                add(who, b["closed"] - dt.timedelta(days=1), [f"{b['block']}/{inst}"], f"Verify fix for {b['id']} and add directed test",
+                    "tb", fixes=b["id"])
+    span = (dates[-1] - dates[0]).days + 14
+    for who in people:
+        areas = sorted(mine[who])
+        for k in range(span):
+            day = dates[-1] + dt.timedelta(days=3) - dt.timedelta(days=k)  # a few land after the last run
+            if day.weekday() >= 5 or rng.random() < 0.45:
+                continue
+            mod, inst = rng.choice(areas)
+            kind = rng.choice(["test", "test", "tb", "env", "doc"])
+            title = {"test": f"Add {mod} coverage test", "tb": f"{inst} agent: tidy sequences", "env": "Regression farm: bump seed count",
+                     "doc": f"Update {mod} testplan notes"}[kind]
+            add(who, day, [f"{mod}/{inst}" if kind != "env" else mod], title, kind)
+    rows.sort(key=lambda r: r[2])
+    return rows
+
+
 def bug_people(spec, bugs):
     """Who filed each bug, and a few closed ones turned out rejected or duplicate."""
     rng = random.Random(spec["seed"] * 13 + 5)
@@ -570,6 +627,8 @@ def write_project(spec):
                                                   "coverage_gained", "reviews_given", "review_wait_hours"], activity_rows(spec, rng))
         if spec.get("tracking"):
             tracking_files(spec, out)
+            write_csv(out / "checkins.csv", ["id", "owner", "time", "ips", "title", "link", "kind", "tests", "fixes"],
+                      checkin_rows(spec, out))
     if spec.get("worklog") and spec.get("owners"):
         write_csv(out / "worklog.csv", ["week_end", "owner", "kind", "label", "hours"], worklog_rows(spec, rng))
     print(f"Wrote {out}")

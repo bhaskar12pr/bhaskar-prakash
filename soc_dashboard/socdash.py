@@ -19,6 +19,7 @@ import csv
 import datetime as dt
 import json
 import math
+import urllib.parse
 import re
 import sys
 from collections import Counter, defaultdict
@@ -33,10 +34,13 @@ DEFAULT_FILES = {"regression": "regression_runs.csv", "coverage": "coverage.csv"
                  "testplan_history": "testplan_history.csv", "owner_targets": "owner_targets.csv",
                  "gates": "gates.csv", "triage": "triage.csv", "worklog": "worklog.csv",
                  "activity": "engineer_activity.csv", "members": "members.csv",
-                 "goals": "goals.csv", "blockers": "blockers.csv", "leave": "leave.csv", "pulse": "pulse.csv"}
+                 "goals": "goals.csv", "blockers": "blockers.csv", "leave": "leave.csv", "pulse": "pulse.csv",
+                 "checkins": "checkins.csv"}
 # A project without one of these files simply goes without the views that need it.
 OPTIONAL_FILES = {"owners", "testplan_history", "owner_targets", "gates", "triage", "worklog", "activity", "members",
-                  "goals", "blockers", "leave", "pulse"}
+                  "goals", "blockers", "leave", "pulse", "checkins"}
+CHECKIN_COLS = ("id", "owner", "time", "ips")
+CHECKIN_KINDS = ("test", "tb", "rtl_fix", "env", "doc", "other")
 GOAL_COLS = ("owner", "goal")
 GOAL_STATES = ("on_track", "at_risk", "done", "dropped")
 BLOCKER_COLS = ("owner", "reason", "start")
@@ -77,7 +81,7 @@ UNASSIGNED = "(unassigned)"
 DEFAULT_SETTINGS = {"intermittent_window": 7, "bug_trend_weeks": 10, "stale_after_days": 3,
                     "test_history_runs": 10, "weeks": 6, "forecast_runs": 10, "stuck_days": 7,
                     "gate_risk_days": 7, "overload_factor": 1.5, "scorecard_weeks": 4, "sparkline_weeks": 8,
-                    "member_weeks": 12}
+                    "member_weeks": 12, "checkin_cutoff_hour": 20, "fix_hold_runs": 3}
 UNGROUPED = "(no subsystem)"
 
 STATUSES = ("PASS", "FAIL", "TIMEOUT", "ERROR")
@@ -341,6 +345,42 @@ def load(data_dir: Path) -> dict:
                 raise InputError(f"{r['_where']}: end is before start")
             leave.append({"owner": person(r), "start": start, "end": end, "note": r.get("note", "")})
 
+    checkins = []
+    if optional("checkins"):
+        cfg_ss = config["block_subsystem"]
+        scopes_known, tests_known = set(), set()
+        for r in runs:
+            scopes_known.update((r["block"], f"{r['block']}/{r['instance'] or r['block']}"))
+            tests_known.add(r["test"])
+        bug_ids = {b["id"] for b in bugs}
+        seen_ids = set()
+        for r in read_csv(files["checkins"], CHECKIN_COLS):
+            if r["id"] in seen_ids:
+                raise InputError(f"{r['_where']}: check-in id '{r['id']}' appears twice")
+            seen_ids.add(r["id"])
+            ips = [x.strip().strip("/") for x in r["ips"].split(";") if x.strip()]
+            if not ips:
+                raise InputError(f"{r['_where']}: ips must name at least one block or block/instance")
+            for ip in ips:
+                if ip not in scopes_known:
+                    raise InputError(f"{r['_where']}: ip '{ip}' is not a block or block/instance in the regression results")
+            tests = [x.strip() for x in r.get("tests", "").split(";") if x.strip()]
+            for t in tests:
+                if t not in tests_known:
+                    raise InputError(f"{r['_where']}: test '{t}' is not in the regression results")
+            fixes = [x.strip() for x in r.get("fixes", "").split(";") if x.strip()]
+            for f in fixes:
+                if f not in bug_ids:
+                    raise InputError(f"{r['_where']}: fixes '{f}', which is not in bugs.csv")
+            link = r.get("link", "")
+            if link and urllib.parse.urlsplit(link).scheme.lower() not in ("http", "https"):
+                raise InputError(f"{r['_where']}: link must be an http:// or https:// address")
+            checkins.append({"id": r["id"], "owner": person(r), "time": _datetime(r["time"], r["_where"]), "ips": ips,
+                             "title": r.get("title", "") or r["id"], "link": link,
+                             "kind": _choice(r, "kind", CHECKIN_KINDS) if r.get("kind") else "other",
+                             "tests": tests, "fixes": fixes})
+        checkins.sort(key=lambda c: c["time"])
+
     pulse = []
     if optional("pulse"):
         for r in read_csv(files["pulse"], PULSE_COLS):
@@ -353,7 +393,7 @@ def load(data_dir: Path) -> dict:
             pulse.append(row)
 
     return {"config": config, "dir": data_dir, "runs": runs, "coverage": coverage, "members": members,
-            "goals": goals, "blockers": blockers, "leave": leave, "pulse": pulse,
+            "goals": goals, "blockers": blockers, "leave": leave, "pulse": pulse, "checkins": checkins,
             "coverage_history": coverage_history, "bugs": bugs, "testplan": testplan,
             "testplan_history": testplan_history, "owners": owners, "owner_targets": owner_targets,
             "gates": gates, "triage": triage, "worklog": worklog, "activity": activity}
@@ -1222,6 +1262,7 @@ def build_member_payload(data: dict, links: dict) -> dict | None:
 
     roster = {m["name"]: m for m in data.get("members", [])}
     span = cfg["settings"]["member_weeks"]
+    impacts = checkin_impact(data)["impacts"] if data.get("checkins") else None
     long_ends = [(as_of - dt.timedelta(days=7 * w)).isoformat() for w in range(span - 1, -1, -1)]
     people = []
     for name in sorted({o["owner"] for o in data["owners"]}, key=str.lower):
@@ -1287,6 +1328,7 @@ def build_member_payload(data: dict, links: dict) -> dict | None:
             "filed": _bugs_filed([b for b in data["bugs"] if b.get("reporter") == name])
                      if any(b.get("reporter") for b in data["bugs"]) else None,
             "long_ends": long_ends,
+            "checkins": checkin_person(impacts, name, as_of, 7 * span) if impacts is not None else None,
         })
     milestone = current_milestone(cfg)
     return {
@@ -1295,8 +1337,138 @@ def build_member_payload(data: dict, links: dict) -> dict | None:
         "need": milestone["need"], "gate_names": [g["name"] for g in gates["gates"]],
         "stuck_days": cfg["settings"]["stuck_days"], "people": people,
         "team": _team_summary(people, data, long_ends),
+        "ip_nodes": ip_nodes(data),
+        "cutoff_hour": cfg["settings"]["checkin_cutoff_hour"], "hold_runs": cfg["settings"]["fix_hold_runs"],
         "weeks_options": [w for w in (4, 8, 12) if w <= span] or [span],
         "generated": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+    }
+
+
+def test_status_by_run(data):
+    """Run order, and each test's result per run index (worst seed): {(ss, mod, inst, test): {i: status}}."""
+    order = run_order(data["runs"])
+    idx = {r: i for i, (r, _) in enumerate(order)}
+    out = defaultdict(dict)
+    for r in data["runs"]:
+        key = (*hierarchy_path(r, data["config"]["block_subsystem"]), r["test"])
+        i = idx[r["run_id"]]
+        if out[key].get(i, "PASS") == "PASS":
+            out[key][i] = r["status"]
+    return order, out
+
+
+def _in_scope(checkin, key):
+    """How directly a check-in covers a test: 3 named the test, 2 its instance, 1 its module, 0 not at all."""
+    ss, mod, inst, test = key
+    hit = 0
+    for ip in checkin["ips"]:
+        m, _, i = ip.partition("/")
+        if m == mod and (not i or i == inst):
+            hit = max(hit, 2 if i else 1)
+    if hit and test in checkin["tests"]:
+        hit = 3
+    return hit
+
+
+def checkin_impact(data: dict) -> dict:
+    """Link every check-in to the nightly run that first included it and to its tests.
+
+    A check-in made before `checkin_cutoff_hour` lands in that day's run, a later one in the
+    next run. For the tests in its IPs (or only the tests it names), it compares the run before
+    with the run it landed in: passing before and after, tests it appears to have fixed, and
+    tests that started failing. A fix "held" if the test still passes `fix_hold_runs` runs later.
+    Every new failure also gets ranked suspects: check-ins that landed since the test last
+    passed (the blamelist), scored by how directly they touched it, with low confidence when
+    the test has been flipping, since flaky tests mislead culprit finding.
+    """
+    cfg = data["config"]
+    order, status = test_status_by_run(data)
+    dates = [d for _, d in order]
+    n = len(order)
+    cutoff = cfg["settings"]["checkin_cutoff_hour"]
+    hold = cfg["settings"]["fix_hold_runs"]
+    landed = []
+    for c in data.get("checkins", []):
+        day = c["time"].date() + (dt.timedelta(days=1) if c["time"].hour >= cutoff else dt.timedelta(0))
+        i = next((k for k, d in enumerate(dates) if d >= day), None)
+        landed.append(i)
+    by_run = defaultdict(list)
+    for ci, i in enumerate(landed):
+        if i is not None:
+            by_run[i].append(ci)
+
+    def flaky_before(st, i, window=10):
+        """Did the test flip between pass and fail 3+ times in the runs before run i?"""
+        seen = [st[k] for k in range(max(0, i - window), i) if st.get(k) is not None]
+        return sum(1 for a, b in zip(seen, seen[1:]) if (a == "PASS") != (b == "PASS")) >= 3
+    impacts = []
+    for ci, c in enumerate(data.get("checkins", [])):
+        i = landed[ci]
+        keys = [k for k in status if _in_scope(c, k)]
+        if c["tests"] and any(k[3] in c["tests"] for k in keys):
+            keys = [k for k in keys if k[3] in c["tests"]]
+        row = {"id": c["id"], "owner": c["owner"], "time": c["time"].isoformat(timespec="minutes"), "date": c["time"].date().isoformat(),
+               "ips": c["ips"], "title": c["title"], "link": c["link"], "kind": c["kind"], "tests": c["tests"], "fixes": c["fixes"],
+               "run": order[i][0] if i is not None else None, "run_index": i, "scope_tests": len(keys)}
+        if i is not None:
+            before = [status[k].get(i - 1) for k in keys] if i > 0 else []
+            after = [status[k].get(i) for k in keys]
+            later = min(n - 1, i + hold)
+            fixed = [k for k in keys if i > 0 and status[k].get(i - 1) not in (None, "PASS") and status[k].get(i) == "PASS"]
+            went_red = [k for k in keys if i > 0 and status[k].get(i - 1) == "PASS" and status[k].get(i) not in (None, "PASS")]
+            broke = [k for k in went_red if not flaky_before(status[k], i)]
+            flaky = [k for k in went_red if flaky_before(status[k], i)]
+            row.update({
+                "before_pass": sum(s == "PASS" for s in before), "before_ran": sum(s is not None for s in before),
+                "after_pass": sum(s == "PASS" for s in after), "after_ran": sum(s is not None for s in after),
+                "fixed": [f"{k[2]}/{k[3]}" for k in fixed], "broke": [f"{k[2]}/{k[3]}" for k in broke],
+                "flaky": [f"{k[2]}/{k[3]}" for k in flaky],
+                "held": sum(1 for k in fixed if status[k].get(later) == "PASS") if later > i else None,
+                "others": sum(1 for cj in by_run[i] if cj != ci and any(_in_scope(data["checkins"][cj], k) for k in keys)),
+            })
+        impacts.append(row)
+
+    # Suspects for each new failure: check-ins landed after the test's last passing run, up to
+    # and including the run where it first failed.
+    suspects = {}
+    for key, st in status.items():
+        flips = 0
+        prev = None
+        for i in range(n):
+            s = st.get(i)
+            if s is None:
+                continue
+            if prev is not None and (s == "PASS") != (prev == "PASS"):
+                flips += 1
+            if prev == "PASS" and s != "PASS":
+                last_pass = max(k for k in range(i) if st.get(k) == "PASS")
+                cands = []
+                for j in range(last_pass + 1, i + 1):
+                    for ci in by_run.get(j, []):
+                        score = _in_scope(data["checkins"][ci], key)
+                        if score:
+                            cands.append([ci, score])
+                if cands:
+                    cands.sort(key=lambda x: -x[1])
+                    suspects.setdefault(key, {})[i] = {"c": cands[:4], "flaky": flaky_before(st, i)}
+            prev = s
+    return {"impacts": impacts, "suspects": suspects}
+
+
+def checkin_person(impacts: list, name: str, as_of: dt.date, days: int) -> dict:
+    """One person's check-ins: the list (latest first), per-day counts, per-IP counts and stability."""
+    mine = [c for c in impacts if c["owner"] == name]
+    start = as_of - dt.timedelta(days=days - 1)
+    per_day = Counter(c["date"] for c in mine)
+    landed = [c for c in mine if c["run_index"] is not None]
+    return {
+        "list": list(reversed(mine)),
+        "days": [{"date": (start + dt.timedelta(days=k)).isoformat(), "n": per_day[(start + dt.timedelta(days=k)).isoformat()]} for k in range(days)],
+        "by_ip": Counter(ip for c in mine for ip in c["ips"]).most_common(),
+        "landed": len(landed),
+        "with_new_failures": sum(1 for c in landed if c.get("broke")),
+        "tests_fixed": sum(len(c.get("fixed", [])) for c in landed),
+        "fixes_held": sum(c.get("held") or 0 for c in landed),
     }
 
 
@@ -1313,8 +1485,33 @@ def build_regression_payload(data: dict, links: dict) -> dict:
         "need": milestone["need"],
         "links": links,
         "generated": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
-        **regression_tree(data),
+        **_with_checkins(regression_tree(data), data),
     }
+
+
+def ip_nodes(data: dict) -> dict:
+    """Regression-page node id for every block and block/instance, so IP names can link there."""
+    out = {}
+    for r in data["runs"]:
+        ss, mod, inst = hierarchy_path(r, data["config"]["block_subsystem"])
+        out[mod] = node_slug((ss, mod))
+        out[f"{mod}/{inst}"] = node_slug((ss, mod, inst))
+    return out
+
+
+def _with_checkins(tree: dict, data: dict) -> dict:
+    """Add check-ins to the regression tree: the list, and suspects on each newly failing test."""
+    if not data.get("checkins"):
+        tree["checkins"] = None
+        return tree
+    ci = checkin_impact(data)
+    tree["checkins"] = ci["impacts"]
+    tree["ip_nodes"] = ip_nodes(data)
+    for t in tree["tests"]:
+        sus = ci["suspects"].get((t["ss"], t["mod"], t["inst"], t["test"]))
+        if sus:
+            t["sus"] = {str(i): v for i, v in sus.items()}
+    return tree
 
 
 CODE_METRICS = ("line", "branch", "toggle", "fsm")
@@ -1556,6 +1753,10 @@ def scorecards(data: dict, gates: dict, load: dict | None, as_of: dt.date) -> li
         rows = [a for a in data.get("activity", []) if a["owner"] == name]
         recent = {m: sum(a[m] for a in rows if recent_from < a["week_end"] <= as_of) for m in ACTIVITY_METRICS}
         prior = {m: sum(a[m] for a in rows if prior_from < a["week_end"] <= recent_from) for m in ACTIVITY_METRICS}
+        if data.get("checkins"):
+            mine = [c["time"].date() for c in data["checkins"] if c["owner"] == name]
+            recent["checkins"] = sum(1 for d in mine if recent_from < d <= as_of)
+            prior["checkins"] = sum(1 for d in mine if prior_from < d <= recent_from)
         weekly = []
         for end in spark_ends:
             start = end - dt.timedelta(days=7)

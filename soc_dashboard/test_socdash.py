@@ -734,5 +734,94 @@ class CollectLayoutTest(unittest.TestCase):
                 socdash.collect(logs, "n1", "2026-11-21", out, None, "*.log", "subsystem/module")
 
 
+def ci(cid, when, ips, tests="", owner="Asha", fixes=""):
+    return {"id": cid, "owner": owner, "time": socdash.dt.datetime.strptime(when, "%Y-%m-%d %H:%M"), "ips": ips.split(";"),
+            "title": cid, "link": "", "kind": "test", "tests": [t for t in tests.split(";") if t], "fixes": [f for f in fixes.split(";") if f]}
+
+
+class CheckinTest(unittest.TestCase):
+    """Check-ins land in a run, are compared with the run before, and are suspects for new failures."""
+    def data(self, checkins):
+        t1, t2 = "PPFPPP", "PPPPFF"  # t1 fails in r3 only; t2 starts failing in r5
+        runs = [run_row(f"r{i + 1}", "PASS" if a == "P" else "FAIL", test=t) for t, h in (("t1", t1), ("t2", t2)) for i, a in enumerate(h)]
+        d = tree_data(runs)
+        d["checkins"] = checkins
+        return d
+
+    def setUp(self):
+        self.cis = [
+            ci("A", "2026-11-03 21:00", "ddr_ctrl", tests="t1"),        # after the 20:00 cut-off: lands in r4
+            ci("C", "2026-11-04 10:00", "ddr_ctrl", tests="t2"),        # same run as A
+            ci("D", "2026-11-05 08:00", "ddr_ctrl", tests="t2", owner="Ben"),
+            ci("B", "2026-11-05 09:00", "ddr_ctrl"),                    # whole module, lands in r5
+            ci("E", "2026-11-07 09:00", "ddr_ctrl"),                    # after the last run
+        ]
+        self.res = socdash.checkin_impact(self.data(self.cis))
+        self.by = {c["id"]: c for c in self.res["impacts"]}
+
+    def test_landing_and_cutoff(self):
+        self.assertEqual([self.by[k]["run"] for k in "ACDBE"], ["r4", "r4", "r5", "r5", None])
+
+    def test_named_test_fixed_and_held(self):
+        a = self.by["A"]
+        self.assertEqual(a["scope_tests"], 1)  # names t1, so only t1 counts
+        self.assertEqual((a["before_pass"], a["after_pass"]), (0, 1))
+        self.assertEqual(len(a["fixed"]), 1); self.assertTrue(a["fixed"][0].endswith("/t1"))
+        self.assertEqual(a["held"], 1)
+        self.assertEqual(a["others"], 1)  # C touched the same module in r4
+
+    def test_module_checkin_sees_new_failure(self):
+        b = self.by["B"]
+        self.assertEqual((b["scope_tests"], b["before_pass"], b["after_pass"]), (2, 2, 1))
+        self.assertTrue(b["broke"] and b["broke"][0].endswith("/t2"))
+        self.assertEqual(b["flaky"], [])
+
+    def test_suspects_ranked_by_how_directly_they_touched_the_test(self):
+        key = next(k for k in self.res["suspects"] if k[3] == "t2")
+        sus = self.res["suspects"][key][4]  # first failing run index
+        ids = [self.cis[c]["id"] for c, _ in sus["c"]]
+        self.assertEqual(ids, ["D", "B"])  # D named t2 (score 3); B only the module (1); C landed before it last passed
+        self.assertFalse(sus["flaky"])
+
+    def test_flipping_test_is_flaky_not_broken(self):
+        runs = [run_row(f"r{i + 1}", "PASS" if a == "P" else "FAIL") for i, a in enumerate("PFPFPPF")]
+        d = tree_data(runs)
+        d["checkins"] = [ci("X", "2026-11-07 09:00", "ddr_ctrl")]
+        x = socdash.checkin_impact(d)
+        self.assertEqual((x["impacts"][0]["broke"], len(x["impacts"][0]["flaky"])), ([], 1))
+        self.assertTrue(next(iter(x["suspects"].values()))[6]["flaky"])
+
+    def test_person_summary(self):
+        p = socdash.checkin_person(self.res["impacts"], "Asha", D(2026, 11, 7), 7)
+        self.assertEqual((p["landed"], p["with_new_failures"], p["tests_fixed"], p["fixes_held"]), (3, 1, 1, 1))
+        self.assertEqual([c["id"] for c in p["list"]], ["E", "B", "C", "A"])
+        self.assertEqual(sum(d["n"] for d in p["days"]), 4)
+        self.assertEqual(p["by_ip"], [("ddr_ctrl", 4)])
+
+    def test_loader_rejects_bad_rows(self):
+        head = "id,owner,time,ips,title,link,kind,tests,fixes\n"
+        cases = [("!1,Asha,2026-11-20 10:00,ddr_ctrl,x,javascript:alert(1),test,,\n", "http:// or https://"),
+                 ("!1,Asha,2026-11-20 10:00,no_such_ip,x,,test,,\n", "ip 'no_such_ip'"),
+                 ("!1,Asha,2026-11-20 10:00,ddr_ctrl,x,,test,no_such_test,\n", "test 'no_such_test'"),
+                 ("!1,Asha,2026-11-20 10:00,ddr_ctrl,x,,test,,BUG-NOPE\n", "BUG-NOPE"),
+                 ("!1,Asha,2026-11-20 10:00,ddr_ctrl,x,,test,,\n!1,Asha,2026-11-20 11:00,ddr_ctrl,y,,test,,\n", "appears twice")]
+        with tempfile.TemporaryDirectory() as tmp:
+            proj = Path(tmp, "p")
+            shutil.copytree(ORION, proj)
+            for body, msg in cases:
+                (proj / "checkins.csv").write_text(head + body)
+                with self.assertRaises(socdash.InputError) as ctx:
+                    socdash.load(proj)
+                self.assertIn(msg, str(ctx.exception))
+
+    def test_sample_pages_carry_checkins(self):
+        data = socdash.load(ORION)
+        reg = socdash.build_regression_payload(data, {})
+        self.assertTrue(reg["checkins"])
+        self.assertTrue(any("sus" in t for t in reg["tests"]))
+        for ip, node in reg["ip_nodes"].items():
+            self.assertIn(node, {n["id"] for n in reg["nodes"]}, ip)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -41,6 +41,12 @@ compared with their own earlier weeks:
 * **Activity, week by week**: tests, assertions, bugs found, failures debugged and MRs
   merged, each against their own previous weeks (from `engineer_activity.csv`).
 * **Time split**: their planned vs unplanned hours against their capacity (from `worklog.csv`).
+* **Check-ins** (from `checkins.csv`): how many, on which days (a calendar), which IPs
+  (each opens that IP on the regression page), and, for every check-in, the nightly run it
+  landed in, tests passing in its IPs before → after, tests now passing (and whether they
+  still pass `fix_hold_runs` runs later), new failures, flaky tests, and other check-ins
+  in the same run. Filter by "tests passing after", "followed by new failures", "fix bugs"
+  and "not in a run yet". Scorecards on the project page count check-ins too.
 * **Milestone gates of their blocks**, and **right now**: their failing tests (with days
   failing) and open bugs.
 
@@ -62,6 +68,8 @@ the URL keeps the selection (`#memory-ss--ddr-ctrl--u-ddr1`).
   and the longest-failing tests.
 * **Burn-up**: tests run vs tests passing over time, with the recent pace projected to the
   milestone date. Next to it, the pass rate with its trend line to the target.
+* **What changed in this run** (with `checkins.csv`): the check-ins that landed in the viewed
+  run and touch the selected subsystem, module or instance, with author, IPs, link and impact.
 * **Failures**: failing tests grouped by first error, and how long they have been failing.
 * **Owners** (with `owners.csv`): per week, tests passing start → end, the weekly target
   (`owner_targets.csv`), new failures, fixes, tests added, longest failing test, sim pass rate,
@@ -70,7 +78,10 @@ the URL keeps the selection (`#memory-ss--ddr-ctrl--u-ddr1`).
 * **Tree** with tests passing, pass rate, change, trend, new failures, fixes, forecast and owner.
 * **Tests** as a table (history strip, seeds, status, days failing, since, owner, first error)
   or as a **heatmap** of tests × runs. Filters: failing, new failures, fixed, stuck, flipping
-  (pass/fail changed at least twice in the last runs), not run; plus search.
+  (pass/fail changed at least twice in the last runs), not run; plus search. A failing test
+  shows its **likely cause**: the check-ins that landed since it last passed, the ones that
+  named the test first, then its instance, then its module (marked low confidence when the
+  test was already flipping).
 
 A test passes a run only if every seed passed. Forecasts fit a straight line to the last
 `forecast_runs` runs; treat them as a guide.
@@ -124,8 +135,8 @@ python3 socdash.py build --data projects/orion_soc --out orion.html
 
 Each project folder holds the files below. `owners.csv`, `owner_targets.csv`,
 `testplan_history.csv`, `gates.csv`, `triage.csv`, `worklog.csv`,
-`engineer_activity.csv`, `members.csv`, `goals.csv`, `blockers.csv`, `leave.csv` and
-`pulse.csv` are optional; without
+`engineer_activity.csv`, `members.csv`, `goals.csv`, `blockers.csv`, `leave.csv`,
+`pulse.csv` and `checkins.csv` are optional; without
 them the views that need them are hidden (gates still show what the data can decide).
 
 ### `regression_runs.csv` — one row per simulation
@@ -318,6 +329,40 @@ called out, and the team's average pulse. **Weeks** switches charts between 4, 8
 weeks; **Activity** turns measures on or off; both are remembered in your browser only.
 **Copy summary** copies the person's numbers as plain text for one-to-one notes.
 
+### `checkins.csv` (optional) — one row per merged change
+
+```
+id,owner,time,ips,title,link,kind,tests,fixes
+!1710,Asha,2026-11-21 09:00,ddr_ctrl/u_ddr0,Fix row_hammer_mitigation scoreboard,https://gitlab.example.com/soc/dv/-/merge_requests/1710,tb,row_hammer_mitigation,
+!1744,Elif,2026-11-19 22:10,ddr_ctrl;pcie_ctrl/u_pcie0,Verify fix for BUG-1203,,rtl_fix,,BUG-1203
+```
+
+* `id` unique (an MR number, a commit hash…); `owner` a known person; `time` `YYYY-MM-DD HH:MM`.
+* `ips`: `;`-separated blocks (`ddr_ctrl`) or block/instance (`ddr_ctrl/u_ddr0`) from the
+  regression results.
+* `link`: optional, `http://` or `https://` only (anything else is rejected); opens in a new tab.
+* `kind`: `test`, `tb`, `rtl_fix`, `env`, `doc` or `other`. `tests`: `;`-separated test names
+  the change is about (they must exist). `fixes`: `;`-separated bug ids from `bugs.csv`.
+
+How a check-in is linked to results:
+
+1. **Landing run.** It is in the first nightly run on its day, or the next day's if made at or
+   after `checkin_cutoff_hour`. Later check-ins show as "not in a run yet".
+2. **Impact.** For the tests in its IPs (only the tests it names, if it names any), passing in
+   the run before vs the run it landed in: tests now passing, and new failures. A fix
+   **held** if the test still passes `fix_hold_runs` runs later. Other check-ins touching the
+   same tests in the same run are counted, since they share the credit or blame.
+3. **Flaky-aware.** A test that flipped between pass and fail 3+ times in the 10 runs before is
+   listed as flaky, not as a new failure.
+4. **Likely cause (blamelist).** For each failure streak, the check-ins that landed after the
+   test's last pass up to its first failure, ranked: named the test, touched its instance,
+   touched its module.
+
+The approach follows common practice: DORA's change failure rate (share of changes followed
+by a failure), blamelists between the last good and first bad build (Fuchsia, Jenkins), and
+flake-aware culprit finding (Google). It shows correlation, not proof: read it as "where to
+look first".
+
 ### `members.csv` (optional)
 
 ```csv
@@ -382,6 +427,8 @@ milestones, criteria, file names and settings.
 | `settings.scorecard_weeks` | weeks summed on each engineer scorecard | 4 |
 | `settings.sparkline_weeks` | weeks in each scorecard's line | 8 |
 | `settings.member_weeks` | most weeks the team page can show | 12 |
+| `settings.checkin_cutoff_hour` | check-ins at or after this hour land in the next day's run | 20 |
+| `settings.fix_hold_runs` | runs after which a fixed test must still pass to count as held | 3 |
 | `settings.overload_factor` | flag a person whose open work is this many times the team average | 1.5 |
 | `gates` | the milestone gates and their order | the 7 gates above |
 | `subsystems` | group blocks into subsystems when the regression CSV has no `subsystem` column | none |

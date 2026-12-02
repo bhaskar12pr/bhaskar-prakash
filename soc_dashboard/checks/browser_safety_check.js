@@ -69,6 +69,43 @@ async function openPage(browser, dir, file) {
     }
   }
 
+  // Check-in links: the hostile owner's check-ins have a script title and an https link that tries
+  // to break out of its href attribute. Show them on the team page and the regression page.
+  const noHandlers = () => ({ pwned: window.__pwned, handlers: [...document.querySelectorAll('*')].filter((e) => [...e.attributes].some((x) => /^on/i.test(x.name))).length,
+    links: [...document.querySelectorAll('a[href*="__pwned"]')].map((a) => a.getAttribute('href')) });
+  {
+    const team = fs.readdirSync(hostileDir).find((f) => f.endsWith('-team.html'));
+    const { page } = await openPage(browser, hostileDir, team);
+    await page.evaluate(() => {
+      const D = JSON.parse(document.getElementById('socdash-data').textContent);
+      location.hash = '#' + D.people.find((p) => p.name.startsWith('"><svg')).slug;
+    });
+    await page.waitForTimeout(300);
+    const r = await page.evaluate(noHandlers);
+    check(r.links.length > 0 && r.pwned === undefined && r.handlers === 0 && r.links.every((h) => h.startsWith('https://')),
+      `team page: hostile check-in links stay inside href (${r.links.length} links, handlers=${r.handlers}, pwned=${r.pwned})`);
+    await page.close();
+  }
+  {
+    const reg = fs.readdirSync(hostileDir).find((f) => f.endsWith('-regression.html'));
+    const { page } = await openPage(browser, hostileDir, reg);
+    const run = await page.evaluate(() => {
+      const D = JSON.parse(document.getElementById('socdash-data').textContent);
+      const c = D.checkins.find((x) => x.link.includes('__pwned') && x.run_index != null);
+      return c ? c.run_index : null;
+    });
+    if (run != null) {
+      await page.selectOption('#run-view', String(run));
+      await page.click('[data-chg="run"]');
+      await page.click('[data-filter="failing"]');
+      await page.waitForTimeout(200);
+    }
+    const r = await page.evaluate(noHandlers);
+    check(run != null && r.links.length > 0 && r.pwned === undefined && r.handlers === 0 && r.links.every((h) => h.startsWith('https://')),
+      `regression page: hostile check-in links stay inside href (${r.links.length} links, handlers=${r.handlers}, pwned=${r.pwned})`);
+    await page.close();
+  }
+
   // Palette behaviour on the hostile regression page: the hardest case.
   const reg = fs.readdirSync(hostileDir).find((f) => f.endsWith('-regression.html'));
   const { page } = await openPage(browser, hostileDir, reg);

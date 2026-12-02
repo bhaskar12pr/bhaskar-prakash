@@ -615,8 +615,9 @@
     if (T.worklog) renderWorklog(T.worklog);
   }
   var SC_STATS = [["tests_added", "Tests"], ["assertions_added", "Assertions"], ["bugs_found", "Bugs found"],
-                  ["fails_debugged", "Fails debugged"], ["mrs_merged", "MRs merged"]];
+                  ["fails_debugged", "Fails debugged"], ["mrs_merged", "MRs merged"], ["checkins", "Check-ins"]];
   function renderScorecards(cards) {
+    var STATS = SC_STATS.filter(function (m) { return m[0] !== "checkins" || cards.some(function (c) { return c.recent && c.recent.checkins != null; }); });
     var weeks = D.scorecard_weeks || 4, sw = cards.length ? cards[0].spark.length : 8;
     $("sc-title").textContent = "Engineer scorecards · last " + weeks + " weeks";
     $("sc-note").textContent = "Readiness is the average share of milestone gates passed across the blocks each engineer owns. " +
@@ -649,7 +650,7 @@
         if (delta != null) { var x = document.createElement("dd"); x.className = "dl"; x.textContent = delta; d.appendChild(x); }
         dl.appendChild(d);
       }
-      SC_STATS.forEach(function (m) {
+      STATS.forEach(function (m) {
         var v = c.has_activity ? c.recent[m[0]] : null, pv = c.prior ? c.prior[m[0]] : null;
         stat(m[1], v == null ? "–" : String(v), v == null || pv == null ? null : (v === pv ? "same as before" : (v > pv ? "▲ " : "▼ ") + Math.abs(v - pv) + " vs prior"));
       });
@@ -671,8 +672,8 @@
       }
       box.appendChild(card);
     });
-    Viz.table(box.parentNode, "Show scorecards as a table", ["Engineer", "Readiness"].concat(SC_STATS.map(function (m) { return m[1]; })).concat(["Open bugs"]),
-      cards.map(function (c) { return [c.owner, c.readiness == null ? "–" : Math.round(100 * c.readiness) + "%"].concat(SC_STATS.map(function (m) { return c.has_activity ? String(c.recent[m[0]]) : "–"; })).concat([String(c.open_bugs)]); }));
+    Viz.table(box.parentNode, "Show scorecards as a table", ["Engineer", "Readiness"].concat(STATS.map(function (m) { return m[1]; })).concat(["Open bugs"]),
+      cards.map(function (c) { return [c.owner, c.readiness == null ? "–" : Math.round(100 * c.readiness) + "%"].concat(STATS.map(function (m) { return c.has_activity && c.recent[m[0]] != null ? String(c.recent[m[0]]) : "–"; })).concat([String(c.open_bugs)]); }));
   }
 
   function renderWorkload(W) {

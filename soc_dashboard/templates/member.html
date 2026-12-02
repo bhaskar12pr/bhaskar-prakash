@@ -20,6 +20,10 @@
 .age-hot { color: var(--fail-ink); font-weight: 600; }
 .legend i.tick { width: 10px; height: 0; border-top: 2px solid var(--ink); border-radius: 0; }
 .mgates { min-width: 640px; }
+.ci-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.ci-stats div { background: var(--surface); padding: 10px 14px; display: grid; gap: 2px; }
+.ci-stats b { font: 600 1.4rem/1.1 var(--font-display); }
+.ci-stats small { color: var(--muted); font-size: .76rem; }
 .opts { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; padding: 10px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; }
 .opts .grp { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .opts .chip { font-size: .78rem; padding: 3px 9px; }
@@ -125,6 +129,21 @@
       <div class="panel span-6" id="gate-panel">
         <div class="panel-head"><h3>Milestone gates of their blocks</h3></div>
         <div class="scroll" id="mgates" tabindex="0" role="region" aria-label="Milestone gates of their blocks (scrolls sideways)"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band" id="sec-checkins" hidden>
+    <div class="band-head"><h2>Check-ins</h2><p id="ci-note"></p></div>
+    <div class="ci-stats" id="ci-stats"></div>
+    <div class="grid">
+      <div class="panel span-7"><div class="panel-head"><h3>Check-ins per day</h3>
+        <span class="legend"><span><i style="background:var(--sunken)"></i>none</span><span><i style="background:var(--accent)"></i>most</span></span></div><div class="scroll" id="ci-cal" tabindex="0" role="region" aria-label="Check-in calendar (scrolls sideways)"></div></div>
+      <div class="panel span-5"><div class="panel-head"><h3>By IP</h3><span class="muted" style="font-size:.78rem">Opens the IP on the regression page</span></div><div id="ci-ips"></div></div>
+      <div class="panel span-12">
+        <div class="panel-head"><h3>Their check-ins, latest first</h3><div class="filters" id="ci-filters" role="group" aria-label="Filter check-ins"></div></div>
+        <div id="ci-list" class="ci-list"></div>
+        <button type="button" class="more" id="ci-more" hidden></button>
       </div>
     </div>
   </section>
@@ -350,6 +369,121 @@
       A.slice().reverse().map(function (a) { return [a.end].concat(shown.map(function (m) { return a[m[0]] == null ? "–" : String(a[m[0]]); })); }));
   }
 
+  /* ---------- check-ins: when, which IPs, and what happened to the tests after ---------- */
+  var ciFilter = "all", ciLimit = 15;
+  function safeHref(u) { return /^https?:\/\//i.test(u || "") ? u : null; }  // checked by socdash.py too
+  function ipLink(ip) {
+    var id = D.ip_nodes && D.ip_nodes[ip];
+    if (D.links.regression && id) { var a = node("a", "mono ipl", ip); a.href = D.links.regression + "#" + id; a.title = "Open " + ip + " on the regression page"; return a; }
+    return node("span", "mono ipl", ip);
+  }
+  function renderCheckins() {
+    var C = person.checkins;
+    $("sec-checkins").hidden = !C;
+    if (!C) return;
+    var days = C.days.slice(-7 * range), from = days[0].date;
+    var inRange = C.list.filter(function (c) { return c.date >= from; });
+    var landed = inRange.filter(function (c) { return c.run_index != null; });
+    var red = landed.filter(function (c) { return c.broke && c.broke.length; });
+    var fixedN = landed.reduce(function (a, c) { return a + (c.fixed ? c.fixed.length : 0); }, 0);
+    var held = landed.reduce(function (a, c) { return a + (c.held || 0); }, 0);
+    var ips = {}; inRange.forEach(function (c) { c.ips.forEach(function (ip) { ips[ip] = (ips[ip] || 0) + 1; }); });
+    var active = days.filter(function (d) { return d.n > 0; }).length;
+    function stat(v, label) { var d = node("div"); d.appendChild(node("b", null, v)); d.appendChild(node("small", null, label)); return d; }
+    var sum = $("ci-stats"); sum.textContent = "";
+    sum.appendChild(stat(String(inRange.length), "check-ins in " + range + " weeks"));
+    sum.appendChild(stat(active + " / " + days.length, "days with a check-in"));
+    sum.appendChild(stat(String(Object.keys(ips).length), "IPs touched"));
+    sum.appendChild(stat(fixedN + (fixedN ? " (" + held + " held)" : ""), "tests passing after them"));
+    sum.appendChild(stat(landed.length ? Math.round(100 * red.length / landed.length) + "%" : "–", "followed by new failures"));
+    // contribution calendar: weeks across, Monday to Sunday down
+    var first = new Date(from + "T00:00:00Z"), lead = (first.getUTCDay() + 6) % 7, cols = Math.ceil((days.length + lead) / 7);
+    var cell = 13, gap = 3, L = 30, T = 16, s = svg(L + cols * (cell + gap), T + 7 * (cell + gap), person.name + ": check-ins per day over " + range + " weeks, " + inRange.length + " in total");
+    ["Mon", "", "Wed", "", "Fri", "", ""].forEach(function (d, r) { if (d) el(s, "text", { x: 0, y: T + r * (cell + gap) + cell - 2 }, d); });
+    var max = Math.max.apply(null, days.map(function (d) { return d.n; }).concat([1]));
+    days.forEach(function (d, k) {
+      var pos = k + lead, c = Math.floor(pos / 7), r = pos % 7;
+      if (r === 0 && (c === 0 || new Date(d.date + "T00:00:00Z").getUTCDate() <= 7)) el(s, "text", { x: L + c * (cell + gap), y: 10 }, MON[+d.date.slice(5, 7) - 1]);
+      var lvl = d.n === 0 ? 0 : d.n <= max / 3 ? 1 : d.n <= 2 * max / 3 ? 2 : 3;
+      var rect = el(s, "rect", { x: L + c * (cell + gap), y: T + r * (cell + gap), width: cell, height: cell, rx: 2,
+        fill: ["var(--sunken)", "color-mix(in srgb, var(--accent) 30%, var(--surface))", "color-mix(in srgb, var(--accent) 60%, var(--surface))", "var(--accent)"][lvl] });
+      Viz.hover(rect, function () { return { title: d.date, rows: [{ value: String(d.n), label: d.n === 1 ? "check-in" : "check-ins", color: "var(--accent)", key: "box" }] }; });
+    });
+    s.setAttribute("class", "chart ci-cal-svg"); s.setAttribute("width", L + cols * (cell + gap)); s.setAttribute("height", T + 7 * (cell + gap));
+    var cal = $("ci-cal"); cal.textContent = ""; cal.appendChild(s);
+    var weeks = [];
+    for (var w = 0; w < days.length; w += 7) { var chunk = days.slice(w, w + 7); weeks.push([chunk[0].date + " to " + chunk[chunk.length - 1].date, String(chunk.reduce(function (a, x) { return a + x.n; }, 0))]); }
+    Viz.table(cal, "Show check-ins per week as a table", ["Week", "Check-ins"], weeks.reverse());
+    // per IP
+    var ipBox = $("ci-ips"); ipBox.textContent = "";
+    var ipList = Object.keys(ips).map(function (k) { return [k, ips[k]]; }).sort(function (a, b) { return b[1] - a[1] || (a[0] < b[0] ? -1 : 1); });
+    var ipMax = ipList.length ? ipList[0][1] : 1;
+    ipList.slice(0, 8).forEach(function (p) {
+      var r = node("div", "wl-row"); r.style.gridTemplateColumns = "minmax(0, 170px) minmax(0, 1fr) 36px";
+      var nm = node("span", "t"); nm.appendChild(ipLink(p[0])); r.appendChild(nm);
+      var tr = node("div", "wl-track"), sv = svg(200, 12); sv.setAttribute("preserveAspectRatio", "none"); sv.style.cssText = "width:100%;height:12px"; sv.setAttribute("aria-hidden", "true"); sv.removeAttribute("role");
+      el(sv, "rect", { x: 0, y: 0, width: p[1] / ipMax * 200, height: 12, rx: 3, fill: "var(--accent)" });
+      tr.appendChild(sv); r.appendChild(tr); r.appendChild(node("span", "n", String(p[1])));
+      ipBox.appendChild(r);
+    });
+    if (!ipList.length) ipBox.appendChild(node("p", "empty", "No check-ins in this range."));
+    // the list
+    var counts = { all: inRange.length, fixed: inRange.filter(function (c) { return c.fixed && c.fixed.length; }).length, red: red.length,
+                   bugs: inRange.filter(function (c) { return c.fixes.length; }).length, pending: inRange.filter(function (c) { return c.run_index == null; }).length };
+    var fb = $("ci-filters"); fb.textContent = "";
+    [["all", "All"], ["fixed", "Tests passing after"], ["red", "Followed by new failures"], ["bugs", "Fix bugs"], ["pending", "Not in a run yet"]].forEach(function (f) {
+      var b = node("button", "chip", f[1] + " "); b.type = "button"; b.setAttribute("aria-pressed", String(ciFilter === f[0]));
+      b.appendChild(node("span", "muted", String(counts[f[0]])));
+      b.addEventListener("click", function () { ciFilter = f[0]; ciLimit = 15; renderCheckins(); });
+      fb.appendChild(b);
+    });
+    var rows = inRange.filter(function (c) {
+      return ciFilter === "all" || (ciFilter === "fixed" && c.fixed && c.fixed.length) || (ciFilter === "red" && c.broke && c.broke.length) ||
+        (ciFilter === "bugs" && c.fixes.length) || (ciFilter === "pending" && c.run_index == null);
+    });
+    var list = $("ci-list"); list.textContent = "";
+    rows.slice(0, ciLimit).forEach(function (c) { list.appendChild(checkinItem(c, false)); });
+    if (!rows.length) list.appendChild(node("p", "empty", "No check-ins match."));
+    var more = $("ci-more"); more.hidden = rows.length <= ciLimit; more.textContent = "Show all " + rows.length;
+    $("ci-note").textContent = "A check-in lands in the next nightly run (or the one after, if made after " + (D.cutoff_hour || 20) + ":00). " +
+      "Impact compares that run with the run before, for the tests in its IPs. Other check-ins in the same run share the credit or blame; tests that were already flipping are listed as flaky and not counted.";
+  }
+  function checkinItem(c, showAuthor) {
+    var it = node("div", "ci-item");
+    var head = node("div", "ci-head");
+    head.appendChild(node("span", "pill kind-" + c.kind, c.kind.replace("_", " ")));
+    var href = safeHref(c.link);
+    var t;
+    if (href) { t = node("a", "ci-title", c.title); t.href = href; t.target = "_blank"; t.rel = "noopener noreferrer"; }
+    else t = node("span", "ci-title", c.title);
+    head.appendChild(t);
+    head.appendChild(node("span", "muted mono", c.id));
+    it.appendChild(head);
+    var meta = node("div", "ci-meta");
+    if (showAuthor) {
+      if (D.links && D.links.team) { var a = node("a", "person-link", c.owner); a.href = D.links.team + "#" + slugName(c.owner); meta.appendChild(a); }
+      else meta.appendChild(node("b", null, c.owner));
+    }
+    meta.appendChild(node("span", "muted", c.time.replace("T", " ")));
+    c.ips.forEach(function (ip) { meta.appendChild(ipLink(ip)); });
+    if (c.fixes.length) meta.appendChild(node("span", "muted", "fixes " + c.fixes.join(", ")));
+    it.appendChild(meta);
+    var imp = node("div", "ci-impact");
+    if (c.run_index == null) imp.appendChild(node("span", "muted", "Not in a nightly run yet"));
+    else {
+      imp.appendChild(node("span", "muted", "In " + c.run + ": "));
+      imp.appendChild(node("span", "num", c.before_pass + "/" + c.before_ran + " → " + c.after_pass + "/" + c.after_ran + " passing"));
+      if (c.fixed.length) { var f = node("span", "up", " · " + c.fixed.length + " now passing" + (c.held != null ? " (" + c.held + " still passing " + (D.hold_runs || 3) + " runs later)" : "")); f.title = c.fixed.join(", "); imp.appendChild(f); }
+      if (c.broke.length) { var b = node("span", "down", " · " + c.broke.length + " new failure" + (c.broke.length === 1 ? "" : "s")); b.title = c.broke.join(", "); imp.appendChild(b); }
+      if (c.flaky && c.flaky.length) { var fl = node("span", "muted", " · " + c.flaky.length + " flaky"); fl.title = c.flaky.join(", "); imp.appendChild(fl); }
+      if (c.others) imp.appendChild(node("span", "muted", " · " + c.others + " other check-in" + (c.others === 1 ? "" : "s") + " in that run"));
+    }
+    it.appendChild(imp);
+    return it;
+  }
+  function slugName(s) { return String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""); }
+  $("ci-more").addEventListener("click", function () { ciLimit = Infinity; renderCheckins(); });
+
   /* ---------- goals ---------- */
   var GOAL_LABEL = { on_track: "On track", at_risk: "At risk", done: "Done", dropped: "Dropped" };
   function renderGoals() {
@@ -480,6 +614,11 @@
   }
 
   /* ---------- team view ---------- */
+  function ciRecent(slug) {
+    var p = D.people.filter(function (x) { return x.slug === slug; })[0];
+    if (!p || !p.checkins) return "<span class=\"muted\">–</span>";
+    return String(p.checkins.days.slice(-28).reduce(function (a, d) { return a + d.n; }, 0));
+  }
   function renderTeamView() {
     var T = D.team, rows = T.rows.slice();
     var sort = $("sort").value;
@@ -487,7 +626,7 @@
     if (sort === "open") rows.sort(function (a, b) { return (b.open || 0) - (a.open || 0); });
     else if (sort === "blocked") rows.sort(function (a, b) { return (b.blocked_now + (b.on_leave ? 1 : 0)) - (a.blocked_now + (a.on_leave ? 1 : 0)); });
     else if (sort === "target") rows.sort(function (a, b) { return gap(b) - gap(a); });
-    var h = "<thead><tr><th>Person</th><th>Role</th><th class=\"r\">Readiness</th><th class=\"r\">Tests passing</th><th>Weekly target</th><th class=\"r\">Open work</th><th>Goals</th><th>Now</th><th>Pulse (work · blocked · confidence)</th></tr></thead><tbody>";
+    var h = "<thead><tr><th>Person</th><th>Role</th><th class=\"r\">Readiness</th><th class=\"r\">Tests passing</th><th>Weekly target</th><th class=\"r\">Open work</th><th class=\"r\">Check-ins, 4 wks</th><th>Goals</th><th>Now</th><th>Pulse (work · blocked · confidence)</th></tr></thead><tbody>";
     rows.forEach(function (r) {
       var now = [];
       if (r.on_leave) now.push("<span class=\"pill warn\">on leave</span>");
@@ -498,6 +637,7 @@
         "<td class=\"r num\">" + (r.tp == null ? "–" : r.tp + " / " + r.ran) + "</td>" +
         "<td>" + (r.target == null ? "<span class=\"muted\">–</span>" : "<span class=\"pill " + (r.tp >= r.target ? "ok" : r.tp >= r.target - 2 ? "warn" : "bad") + "\">" + (r.tp >= r.target ? "met" : (r.target - r.tp) + " short") + "</span>") + "</td>" +
         "<td class=\"r num\">" + (r.open == null ? "–" : r.open) + "</td>" +
+        "<td class=\"r num\">" + ciRecent(r.slug) + "</td>" +
         "<td class=\"num\">" + (r.goals ? r.goals_done + " of " + r.goals + " done" + (r.goals_overdue ? " · <span class=\"down\">" + r.goals_overdue + " overdue</span>" : "") : "<span class=\"muted\">–</span>") + "</td>" +
         "<td>" + (now.join(" ") || "<span class=\"muted\">–</span>") + "</td>" +
         "<td class=\"num\">" + (p ? [p.workload, p.blockers, p.confidence].map(function (v) { return v == null ? "–" : Math.round(v * 10) / 10; }).join(" · ") : "<span class=\"muted\">–</span>") + "</td></tr>";
@@ -538,6 +678,12 @@
     lines.push("Open work: " + (w.plan_open + w.bugs_open + w.failing) + " (" + w.plan_open + " testplan items, " + w.bugs_open + " bugs, " + w.failing + " failing tests)");
     if (p.activity) { var A = lastN(p.activity); var sum = function (k) { return A.reduce(function (a, x) { return a + (x[k] || 0); }, 0); };
       lines.push("Last " + A.length + " weeks: " + sum("tests_added") + " tests, " + sum("assertions_added") + " assertions, " + sum("bugs_found") + " bugs found, " + sum("fails_debugged") + " fails debugged, " + sum("mrs_merged") + " MRs"); }
+    if (p.checkins) {
+      var cd = p.checkins.days.slice(-7 * range), from = cd[0].date, cl = p.checkins.list.filter(function (c) { return c.date >= from; });
+      var lnd = cl.filter(function (c) { return c.run_index != null; });
+      lines.push("Check-ins, last " + range + " weeks: " + cl.length + " on " + cd.filter(function (d) { return d.n; }).length + " days; " +
+        lnd.reduce(function (a, c) { return a + c.fixed.length; }, 0) + " tests passing after them; " + lnd.filter(function (c) { return c.broke.length; }).length + " followed by new failures");
+    }
     p.goals.forEach(function (g) { lines.push("Goal: " + g.goal + ": " + g.progress + "%" + (g.due ? ", due " + g.due : "") + (g.overdue ? " (overdue)" : g.status === "at_risk" ? " (at risk)" : "")); });
     p.blockers.filter(function (b) { return b.ongoing; }).forEach(function (b) { lines.push("Blocked: " + b.reason + " for " + b.days + " days" + (b.note ? " (" + b.note + ")" : "")); });
     p.leave.filter(function (l) { return l.now || l.upcoming; }).forEach(function (l) { lines.push((l.now ? "On leave: " : "Upcoming leave: ") + l.start + " to " + l.end); });
@@ -630,10 +776,11 @@
     renderHeader(); renderOptions();
     var team = person === null;
     ["person", "sec-progress", "sec-more", "sec-now"].forEach(function (id) { $(id).hidden = team; });
+    if (team) $("sec-checkins").hidden = true;
     $("sec-team").hidden = !team;
     $("metrics-grp").hidden = team;
     if (team) { renderTeamView(); }
-    else { renderPerson(); renderBurn(); renderOpen(); renderActivity(); renderTime(); renderGates(); renderGoals(); renderBlockers(); renderPulse(); renderFiled(); renderNow(); }
+    else { renderPerson(); renderBurn(); renderOpen(); renderActivity(); renderTime(); renderGates(); renderCheckins(); renderGoals(); renderBlockers(); renderPulse(); renderFiled(); renderNow(); }
     $("footer").textContent = "Generated " + D.generated + " by socdash.py from owners.csv, members.csv and the project's regression, testplan, bug, gate, activity and work-log data.";
   }
   function norm(s) { return String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""); }
@@ -647,7 +794,7 @@
   window.addEventListener("hashchange", function () { choose(location.hash.replace(/^#/, "")); });
   Quick.setup(function () {
     var items = [{ kind: "View", rank: 0, label: "Team", sub: "Everyone at a glance, skills and team pulse", go: function () { choose("team"); } }].concat(D.people.map(function (p) { return { kind: "Person", rank: 0, label: p.name, sub: (p.role ? p.role + " · " : "") + (p.blocks.join(", ") || p.scopes.join(", ")), go: function () { choose(p.slug); } }; }));
-    [["sec-progress", "Progress, week by week"], ["sec-more", "Goals, blockers and pulse"], ["sec-now", "Right now"]].forEach(function (s) { items.push({ kind: "Section", rank: 1, label: s[1], sub: "Jump to section", go: function () { $(s[0]).scrollIntoView({ block: "start" }); } }); });
+    [["sec-progress", "Progress, week by week"], ["sec-checkins", "Check-ins"], ["sec-more", "Goals, blockers and pulse"], ["sec-now", "Right now"]].forEach(function (s) { items.push({ kind: "Section", rank: 1, label: s[1], sub: "Jump to section", go: function () { $(s[0]).scrollIntoView({ block: "start" }); } }); });
     if (D.links.project) items.push({ kind: "Page", rank: 2, label: D.project + " dashboard", sub: "Open the project dashboard", go: function () { location.href = D.links.project; } });
     if (D.links.regression) items.push({ kind: "Page", rank: 2, label: "Regression drill-down", sub: "Subsystems, modules, instances and tests", go: function () { location.href = D.links.regression; } });
     return items;

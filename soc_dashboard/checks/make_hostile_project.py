@@ -50,7 +50,7 @@ def main(out: Path) -> None:
     rewrite(proj / "regression_runs.csv", runs)
     rewrite(proj / "owners.csv", lambda r: {**r, "owner": OWNER if r["owner"] == "Dana" else r["owner"]})
     for name in ("owner_targets.csv", "engineer_activity.csv", "worklog.csv", "goals.csv", "blockers.csv",
-                 "leave.csv", "pulse.csv"):  # every file that names owners
+                 "leave.csv", "pulse.csv", "checkins.csv"):  # every file that names owners
         if (proj / name).exists():
             rewrite(proj / name, lambda r: {**r, "owner": OWNER if r["owner"] == "Dana" else r["owner"]})
     if (proj / "members.csv").exists():  # the roster's free text is shown on the team page
@@ -61,6 +61,11 @@ def main(out: Path) -> None:
         rewrite(proj / "goals.csv", lambda r: {**r, "goal": SIG if r["owner"] == OWNER else r["goal"]})
     if (proj / "blockers.csv").exists():
         rewrite(proj / "blockers.csv", lambda r: {**r, "note": TEST})
+    if (proj / "checkins.csv").exists():  # follow the renamed test
+        rewrite(proj / "checkins.csv", lambda r: {**r, "tests": ";".join(TEST if t == "smoke_boot" else t for t in r["tests"].split(";")) if r["tests"] else ""})
+    if (proj / "checkins.csv").exists():  # a script title, and a valid https link that tries to break out of its attribute
+        rewrite(proj / "checkins.csv", lambda r: {**r, "title": TEST, "link": 'https://example.com/"onmouseover="window.__pwned=6'}
+                if r["owner"] == OWNER else r)
     if (proj / "bugs.csv").exists() and "reporter" in (proj / "bugs.csv").read_text().splitlines()[0]:
         rewrite(proj / "bugs.csv", lambda r: {**r, "reporter": OWNER if r.get("reporter") == "Dana" else r.get("reporter", "")})
     cfg = json.loads((proj / "config.json").read_text())
