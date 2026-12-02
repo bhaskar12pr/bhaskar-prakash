@@ -5,10 +5,6 @@
 <style>
 /*__CSS__*/
 .legend i.dash { width: 14px; height: 0; border-top: 2px dashed currentColor; border-radius: 0; }
-.minis { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr)); gap: 16px; }
-.mini { display: grid; gap: 2px; align-content: start; }
-.mini .top { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; font-size: .84rem; }
-.mini .top b { font: 600 1.05rem var(--font-display); font-variant-numeric: tabular-nums; }
 </style>
 <!--BODY-->
 <main class="wrap">
@@ -110,12 +106,12 @@
         <div class="gsum" id="gate-sum"></div>
         <span class="muted" style="font-size:.78rem">Gates tagged <span class="lvl">auto</span> are worked out from regression, coverage, testplan and bug data; the rest and all due dates come from gates.csv.</span>
       </div>
-      <div class="scroll"><table class="gates" id="gatetable"></table></div>
+      <div class="scroll" tabindex="0" role="region" aria-label="Milestone gates by block (scrolls sideways)"><table class="gates" id="gatetable"></table></div>
     </div>
   </section>
 
   <section class="band" id="team" hidden>
-    <div class="band-head"><h2>Team health</h2><p>For spotting overload and friction and planning cover, not for comparing people's output. Triage and work mix are team totals.</p></div>
+    <div class="band-head"><h2>Team health</h2><a id="team-link" class="go" hidden>Each person's progress</a><p style="flex-basis:100%">For spotting overload and friction and planning cover, not for comparing people's output. Triage and work mix are team totals.</p></div>
     <div class="grid">
       <div class="panel span-12" id="sc-panel">
         <div class="panel-head"><h3 id="sc-title">Engineer scorecards · last 4 weeks</h3></div>
@@ -610,6 +606,7 @@
     var T = D.team || {}, any = T.workload || T.triage || T.worklog || T.scorecards;
     $("team").hidden = !any;
     if (!any) return;
+    if (D.team_href) { $("team-link").href = D.team_href; $("team-link").hidden = false; }
     $("sc-panel").hidden = !T.scorecards;
     if (T.scorecards) renderScorecards(T.scorecards);
     $("wl-panel").hidden = !T.workload; $("tri-panel").hidden = !T.triage; $("work-panel").hidden = !T.worklog;
@@ -630,7 +627,9 @@
       var card = document.createElement("article"); card.className = "card";
       var head = document.createElement("div"); head.className = "card-head";
       var who = document.createElement("div");
-      var h = document.createElement("h4"); h.textContent = c.owner;
+      var h = document.createElement("h4");
+      if (D.team_href) { var a = document.createElement("a"); a.href = D.team_href + "#" + slug(c.owner); a.textContent = c.owner; a.className = "person-link"; h.appendChild(a); }
+      else h.textContent = c.owner;
       var sub = document.createElement("p"); sub.textContent = (c.blocks.length ? c.blocks : c.scopes).join(", ");
       who.appendChild(h); who.appendChild(sub);
       var rd = document.createElement("div");
@@ -819,6 +818,9 @@
         items.push({ kind: "Gate", rank: 2, label: r.block + " · " + D.gates.gates[i].name, sub: (c.s === "at_risk" ? "At risk" : "In progress") + (c.d ? (c.due ? ", due " : ", ") + c.d : ""),
           go: function () { setScope(r.block); jump("gates"); } });
       });
+    });
+    if (D.team_href && D.team && D.team.scorecards) D.team.scorecards.forEach(function (c) {
+      items.push({ kind: "Person", rank: 1, label: c.owner, sub: "Open their progress page", go: function () { location.href = D.team_href + "#" + slug(c.owner); } });
     });
     D.blockList.forEach(function (b) { items.push({ kind: "Block", rank: 1, label: b, sub: "Narrow every section to this block", go: function () { setScope(b); } }); });
     D.bugList.forEach(function (g) {

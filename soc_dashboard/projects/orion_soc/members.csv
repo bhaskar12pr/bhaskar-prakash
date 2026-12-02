@@ -1,0 +1,6 @@
+name,role,skills,capacity_hours
+Asha,"DV lead, memory subsystem",UVM; formal; DDR protocols,40
+Ben,Senior DV engineer,UVM; PCIe; USB,40
+Chen,"DV engineer, CPU subsystem",UVM; coherency; emulation,40
+Dana,"DV engineer, platform",UVM; security; low power,32
+Elif,DV engineer,UVM; DDR PHY,40

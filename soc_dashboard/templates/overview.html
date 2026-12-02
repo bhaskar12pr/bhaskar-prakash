@@ -81,7 +81,7 @@
     rows.forEach(function (r) {
       var d = r.tp_e - r.tp_s; people[r.owner] = 1;
       if (r.target != null) { withT++; if (r.tp_e >= r.target) met++; }
-      h += "<tr" + (r.owner !== prev && prev !== null ? " class=\"grp\"" : "") + "><td>" + (r.owner !== prev ? "<span class=\"who\">" + esc(r.owner) + "</span>" : "") + "</td>" +
+      h += "<tr" + (r.owner !== prev && prev !== null ? " class=\"grp\"" : "") + "><td>" + (r.owner !== prev ? "<span class=\"who\">" + esc(r.owner) + "</span>" : "") + (r.person_href ? "<div class=\"small\"><a class=\"go\" style=\"font-size:.76rem;margin:0\" href=\"" + esc(r.person_href) + "\">Progress</a></div>" : "") + "</td>" +
         "<td><a class=\"proj\" style=\"font-size:.92rem\" href=\"" + esc(r.href) + "\">" + esc(r.project) + "</a><div class=\"small\">week ending " + esc(shortDate(r.week_end)) + "</div></td>" +
         "<td class=\"num\">" + (r.first_week ? "" : "<span class=\"muted\">" + r.tp_s + " → </span>") + "<b>" + r.tp_e + "</b><span class=\"muted\"> / " + r.ran_e + "</span>" + (r.first_week ? "" : " <span class=\"" + (d > 0 ? "up" : d < 0 ? "down" : "muted") + "\">" + (d >= 0 ? "+" : "−") + Math.abs(d) + "</span>") + "</td>" +
         "<td>" + (r.target == null ? "<span class=\"muted\">–</span>" : "<span class=\"pill " + (r.tp_e >= r.target ? "ok" : r.tp_e >= r.target - 2 ? "warn" : "bad") + "\">" + r.tp_e + " / " + r.target + "</span>") + "</td>" +

@@ -32,9 +32,10 @@ DEFAULT_FILES = {"regression": "regression_runs.csv", "coverage": "coverage.csv"
                  "bugs": "bugs.csv", "testplan": "testplan.csv", "owners": "owners.csv",
                  "testplan_history": "testplan_history.csv", "owner_targets": "owner_targets.csv",
                  "gates": "gates.csv", "triage": "triage.csv", "worklog": "worklog.csv",
-                 "activity": "engineer_activity.csv"}
+                 "activity": "engineer_activity.csv", "members": "members.csv"}
 # A project without one of these files simply goes without the views that need it.
-OPTIONAL_FILES = {"owners", "testplan_history", "owner_targets", "gates", "triage", "worklog", "activity"}
+OPTIONAL_FILES = {"owners", "testplan_history", "owner_targets", "gates", "triage", "worklog", "activity", "members"}
+MEMBER_COLS = ("name",)
 ACTIVITY_COLS = ("week_end", "owner")
 # Per-person weekly counts in engineer_activity.csv; any column may be left out.
 ACTIVITY_METRICS = ("tests_added", "assertions_added", "bugs_found", "fails_debugged", "mrs_merged")
@@ -270,7 +271,16 @@ def load(data_dir: Path) -> dict:
                 row[m] = _num(r[m], r["_where"], int) if r.get(m) else 0
             activity.append(row)
 
-    return {"config": config, "dir": data_dir, "runs": runs, "coverage": coverage,
+    members = []
+    if optional("members"):
+        for r in read_csv(files["members"], MEMBER_COLS):
+            if not r["name"]:
+                raise InputError(f"{r['_where']}: name is required")
+            members.append({"name": r["name"], "role": r.get("role", ""),
+                            "skills": [x.strip() for x in r.get("skills", "").split(";") if x.strip()],
+                            "capacity": _num(r["capacity_hours"], r["_where"]) if r.get("capacity_hours") else None})
+
+    return {"config": config, "dir": data_dir, "runs": runs, "coverage": coverage, "members": members,
             "coverage_history": coverage_history, "bugs": bugs, "testplan": testplan,
             "testplan_history": testplan_history, "owners": owners, "owner_targets": owner_targets,
             "gates": gates, "triage": triage, "worklog": worklog, "activity": activity}
@@ -1020,6 +1030,108 @@ def owner_weeks(data, tests, order, owner_of, weeks):
     }
 
 
+def build_member_payload(data: dict, links: dict) -> dict | None:
+    """Progress for each team member, week by week, for the team member page.
+
+    Everything is per person and compared with that person's own earlier weeks: tests passing
+    against their weekly target, open work at each week's end, their activity, how their time
+    split, the gates of the blocks they own, and what is failing or open for them right now.
+    """
+    if not data.get("owners"):
+        return None
+    cfg = data["config"]
+    order = run_order(data["runs"])
+    dates = [d for _, d in order]
+    as_of = project_as_of(cfg, dates)
+    data = {**data, "as_of": as_of}
+    tree = regression_tree(data)
+    weeks = tree["weeks"]
+    owner_of = owner_lookup(data["owners"])
+    gates = gate_matrix(data, as_of)
+    load = workload(data)
+    cards = {c["owner"]: c for c in (scorecards(data, gates, load, as_of) or [])}
+    owner_rows = {o["owner"]: o for o in tree["owners"]["list"]}
+    block_ss = {}
+    for r in data["runs"]:
+        block_ss.setdefault(r["block"], hierarchy_path(r, cfg["block_subsystem"])[0])
+
+    def block_owner(block):
+        return owner_of(block_ss.get(block, cfg["block_subsystem"].get(block, UNGROUPED)), block)
+
+    # testplan items still open at each week's end, per owner of the item's block
+    changes = defaultdict(list)
+    for h in sorted(data["testplan_history"], key=lambda h: h["date"]):
+        changes[h["id"]].append(h)
+
+    def status_on(item, day):
+        past = [h for h in changes.get(item["id"], []) if h["date"] <= day]
+        return past[-1]["status"] if past else ("planned" if changes.get(item["id"]) else item["status"])
+    plan_open = defaultdict(lambda: [0] * len(weeks))
+    for t in data["testplan"]:
+        who = block_owner(t["block"])
+        for wi, wk in enumerate(weeks):
+            if status_on(t, dt.date.fromisoformat(wk["end"])) != "passing":
+                plan_open[who][wi] += 1
+
+    roster = {m["name"]: m for m in data.get("members", [])}
+    people = []
+    for name in sorted({o["owner"] for o in data["owners"]}, key=str.lower):
+        ow = owner_rows.get(name)
+        if not ow:
+            continue
+        card = cards.get(name, {})
+        acts = [a for a in data.get("activity", []) if a["owner"] == name]
+        logs = [w for w in data.get("worklog", []) if w["owner"] == name]
+        wk_rows = []
+        for wi, wk in enumerate(weeks):
+            start, end = dt.date.fromisoformat(wk["start"]), dt.date.fromisoformat(wk["end"])
+            x = ow["weeks"][wi]
+            act = {m: sum(a[m] for a in acts if start < a["week_end"] <= end) for m in ACTIVITY_METRICS}
+            hours = Counter()
+            for w in logs:
+                if start < w["week_end"] <= end:
+                    hours[w["kind"]] += w["hours"]
+            wk_rows.append({
+                "end": wk["end"], "tp": x["tp_e"], "ran": x["ran_e"], "target": x["target"],
+                "fixed": x["fixed"], "new_fail": x["new_fail"], "added": x["added"],
+                "plan_open": plan_open[name][wi], "bugs_open": x["bug_unresolved"], "failing": x["fail_e"],
+                "sims": x["sims"], "sims_pass": x["sims_pass"], "cov": x["cov_e"],
+                "activity": act if acts else None,
+                "planned": hours["planned"] if logs else None, "unplanned": hours["unplanned"] if logs else None,
+            })
+        mine = [t for t in tree["tests"] if t["o"] == name]
+        failing = sorted(({"test": t["test"], "where": f"{t['mod']}/{t['inst']}", "status": t["status"],
+                           "days": t["fail_days"], "sig": t["sig"]}
+                          for t in mine if t["status"] not in ("PASS", "NOT RUN")), key=lambda t: -(t["days"] or 0))
+        bugs = sorted(({"id": b["id"], "title": b["title"], "severity": b["severity"], "status": b["status"],
+                        "block": b["block"], "age": (as_of - b["opened"]).days}
+                       for b in data["bugs"] if b["status"] in UNRESOLVED and (b.get("owner") or block_owner(b["block"])) == name),
+                      key=lambda b: (b["severity"], -b["age"]))
+        blocks = card.get("blocks", [])
+        people.append({
+            "name": name, "slug": slugify(name), "scopes": sorted(o["scope"] for o in data["owners"] if o["owner"] == name),
+            "role": roster.get(name, {}).get("role", ""), "skills": roster.get(name, {}).get("skills", []),
+            "capacity": roster.get(name, {}).get("capacity"),
+            "blocks": blocks, "readiness": card.get("readiness"), "forecast": ow["forecast"],
+            "tests_now": len([t for t in mine if t["status"] != "NOT RUN"]),
+            "gates": [row for row in gates["rows"] if row["block"] in blocks],
+            "weeks": wk_rows, "failing": failing[:12], "failing_total": len(failing), "bugs": bugs,
+            "activity": [{"end": end, **{m: sum(a[m] for a in acts if dt.date.fromisoformat(end) - dt.timedelta(days=7) < a["week_end"] <= dt.date.fromisoformat(end))
+                                         for m in ACTIVITY_METRICS}} for end in card.get("spark_ends", [])] if acts else None,
+            "time": [{"end": d.isoformat(), "planned": sum(w["hours"] for w in logs if w["week_end"] == d and w["kind"] == "planned"),
+                      "unplanned": sum(w["hours"] for w in logs if w["week_end"] == d and w["kind"] == "unplanned")}
+                     for d in sorted({w["week_end"] for w in logs})[-cfg["settings"]["sparkline_weeks"]:]] if logs else None,
+        })
+    milestone = current_milestone(cfg)
+    return {
+        "project": cfg["project"], "as_of": as_of.isoformat(), "links": links,
+        "milestone": milestone["name"], "due": milestone["due"].isoformat() if milestone["due"] else None,
+        "need": milestone["need"], "gate_names": [g["name"] for g in gates["gates"]],
+        "stuck_days": cfg["settings"]["stuck_days"], "people": people,
+        "generated": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+    }
+
+
 def build_regression_payload(data: dict, links: dict) -> dict:
     cfg = data["config"]
     milestone = current_milestone(cfg)
@@ -1357,7 +1469,7 @@ def project_card(payload: dict, href: str) -> dict:
     }
 
 
-def owner_rows(project: str, href: str, reg: dict) -> list[dict]:
+def owner_rows(project: str, href: str, reg: dict, team_href: str | None = None) -> list[dict]:
     """Each owner's latest week in one project, for the cross-project owner table."""
     if not reg.get("owners") or not reg["weeks"]:
         return []
@@ -1371,7 +1483,8 @@ def owner_rows(project: str, href: str, reg: dict) -> list[dict]:
                      "first_week": week["s"] is None, "tp_s": x["tp_s"], "tp_e": x["tp_e"], "ran_e": x["ran_e"],
                      "target": x["target"], "new_fail": x["new_fail"], "fixed": x["fixed"],
                      "stuck": x["stuck"], "oldest": x["oldest"], "bug_unresolved": x["bug_unresolved"],
-                     "forecast": o["forecast"]})
+                     "forecast": o["forecast"],
+                     "person_href": f"{team_href}#{slugify(o['owner'])}" if team_href else None})
     return rows
 
 
@@ -1379,6 +1492,10 @@ def owner_rows(project: str, href: str, reg: dict) -> list[dict]:
 
 def render(payload: dict, fragment: bool = False) -> str:
     return _render("project.html", f"{payload['project']} Verification", payload, fragment)
+
+
+def render_member(payload: dict, fragment: bool = False) -> str:
+    return _render("member.html", f"{payload['project']} Team", payload, fragment)
 
 
 def render_regression(payload: dict, fragment: bool = False) -> str:
@@ -1544,11 +1661,17 @@ def main(argv=None) -> int:
         data = load(args.data)
         payload = build_payload(data)
         reg_out = args.out.with_name(f"{args.out.stem}-regression{args.out.suffix or '.html'}")
+        team_out = args.out.with_name(f"{args.out.stem}-team{args.out.suffix or '.html'}")
+        team = build_member_payload(data, {"project": args.out.name, "regression": reg_out.name})
         payload["regression_href"] = reg_out.name
+        payload["team_href"] = team_out.name if team else None
         args.out.write_text(render(payload, args.fragment))
-        reg_out.write_text(render_regression(build_regression_payload(data, {"project": args.out.name}),
-                                             args.fragment))
+        reg_out.write_text(render_regression(build_regression_payload(
+            data, {"project": args.out.name, "team": team_out.name if team else None}), args.fragment))
         print(f"Wrote {reg_out}")
+        if team:
+            team_out.write_text(render_member(team, args.fragment))
+            print(f"Wrote {team_out}")
     except InputError as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
@@ -1588,22 +1711,29 @@ def build_all(projects_root: Path, out: Path, title: str, fail_on_signoff: bool 
         while slug in used:
             slug += "-x"
         used.add(slug)
-        href, reg_href = f"{slug}.html", f"{slug}-regression.html"
+        href, reg_href, team_href = f"{slug}.html", f"{slug}-regression.html", f"{slug}-team.html"
         try:
             data = load(folder)
             payload = build_payload(data, home="index.html")
-            reg = build_regression_payload(data, {"home": "index.html", "project": href})
+            team = build_member_payload(data, {"home": "index.html", "project": href, "regression": reg_href})
+            if team is None:
+                team_href = None
+            reg = build_regression_payload(data, {"home": "index.html", "project": href, "team": team_href})
         except InputError as e:
             errors += 1
             print(f"error: {folder.name}: {e}", file=sys.stderr)
             cards.append({"name": folder.name, "href": None, "error": str(e)})
             continue
         payload["regression_href"] = reg_href
+        payload["team_href"] = team_href
         (out / href).write_text(render(payload))
         (out / reg_href).write_text(render_regression(reg))
+        if team is not None:
+            (out / team_href).write_text(render_member(team))
         card = project_card(payload, href)
         card["regression_href"] = reg_href
-        owners.extend(owner_rows(payload["project"], reg_href, reg))
+        card["team_href"] = team_href
+        owners.extend(owner_rows(payload["project"], reg_href, reg, team_href))
         cards.append(card)
         unmet += not card["met"]
         print_summary(payload)

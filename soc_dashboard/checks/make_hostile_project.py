@@ -52,6 +52,9 @@ def main(out: Path) -> None:
     for name in ("owner_targets.csv", "engineer_activity.csv", "worklog.csv"):  # every file that names owners
         if (proj / name).exists():
             rewrite(proj / name, lambda r: {**r, "owner": OWNER if r["owner"] == "Dana" else r["owner"]})
+    if (proj / "members.csv").exists():  # the roster's free text is shown on the team page
+        rewrite(proj / "members.csv", lambda r: {**r, "name": OWNER, "role": '<img src=x onerror="window.__pwned=5">'}
+                if r["name"] == "Dana" else r)
     cfg = json.loads((proj / "config.json").read_text())
     cfg["project"] = PROJECT
     (proj / "config.json").write_text(json.dumps(cfg, indent=2))

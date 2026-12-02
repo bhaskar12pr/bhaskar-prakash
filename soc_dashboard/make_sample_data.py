@@ -103,6 +103,12 @@ ORION = {
         "io_mux": {"signoff": ("in_progress", 9)},
     },
     "triage": {"rows": 48, "start_hours": 34, "end_hours": 11, "waiting": 3},
+    # members.csv: the team roster. Skills are separated by semicolons.
+    "members": [("Asha", "DV lead, memory subsystem", "UVM; formal; DDR protocols", 40),
+                ("Ben", "Senior DV engineer", "UVM; PCIe; USB", 40),
+                ("Chen", "DV engineer, CPU subsystem", "UVM; coherency; emulation", 40),
+                ("Dana", "DV engineer, platform", "UVM; security; low power", 32),
+                ("Elif", "DV engineer", "UVM; DDR PHY", 40)],
     "worklog": {"unplanned_rise": True},
     # (block, test) -> (signature index, only this instance or None)
     "sticky": {("ddr_ctrl", "ecc_double_bit"): (0, "u_ddr1"), ("pcie_ctrl", "completion_timeout"): (0, None)},
@@ -192,6 +198,9 @@ LYRA = {
         "mipi_csi": {"signoff": ("done", -1)},
     },
     "triage": {"rows": 30, "start_hours": 14, "end_hours": 8, "waiting": 1},
+    "members": [("Farah", "Senior DV engineer, CPU", "UVM; formal", 40),
+                ("Gus", "DV lead, multimedia", "UVM; image pipelines; emulation", 40),
+                ("Hana", "DV engineer, memory", "UVM; LPDDR5", 40)],
     "worklog": {"unplanned_rise": False},
     # pmu has no owner yet, so it shows as unassigned.
     "owners": [("Farah", "cpu_cluster"), ("Gus", "multimedia_ss"), ("Hana", "memory_ss"),
@@ -490,6 +499,8 @@ def write_project(spec):
     if spec.get("triage"):
         write_csv(out / "triage.csv", ["id", "block", "signature", "failed_at", "triaged_at"], triage_rows(spec, rng))
     if spec.get("owners") and spec.get("worklog"):
+        if spec.get("members"):
+            write_csv(out / "members.csv", ["name", "role", "skills", "capacity_hours"], spec["members"])
         write_csv(out / "engineer_activity.csv", ["week_end", "owner", "tests_added", "assertions_added",
                                                   "bugs_found", "fails_debugged", "mrs_merged"], activity_rows(spec, rng))
     if spec.get("worklog") and spec.get("owners"):

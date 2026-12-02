@@ -28,6 +28,25 @@ stand, how fast they are moving, and whether they will be done in time.
 Every section can be narrowed to one block with the chips at the top or the block table.
 The URL hash keeps the choice (`orion-soc.html#ddr-ctrl`).
 
+### Team member progress (`<project>-team.html`)
+
+One page per project with an `owners.csv`; pick a person with the buttons at the top (the URL
+keeps the choice, e.g. `orion-soc-team.html#asha`). Every number is that person's own,
+compared with their own earlier weeks:
+
+* **Header**: role and skills (from `members.csv`), blocks owned, readiness of those blocks,
+  tests passing, this week's target met or short, open work, and a pass-rate forecast.
+* **Tests passing against weekly target**, week by week, with the tests they own.
+* **Open work at each week's end**: testplan items not passing, open bugs and failing tests.
+* **Activity, week by week**: tests, assertions, bugs found, failures debugged and MRs
+  merged, each against their own previous weeks (from `engineer_activity.csv`).
+* **Time split**: their planned vs unplanned hours against their capacity (from `worklog.csv`).
+* **Milestone gates of their blocks**, and **right now**: their failing tests (with days
+  failing) and open bugs.
+
+People's names on the project scorecards, the regression page's owner table and the
+overview's owner table link here.
+
 ### Regression drill-down (`<project>-regression.html`)
 
 Drills down subsystem → module → instance → test. Select any node and every panel follows;
@@ -104,8 +123,8 @@ python3 socdash.py build --data projects/orion_soc --out orion.html
 ## Project files
 
 Each project folder holds the files below. `owners.csv`, `owner_targets.csv`,
-`testplan_history.csv`, `gates.csv`, `triage.csv`, `worklog.csv` and
-`engineer_activity.csv` are optional; without
+`testplan_history.csv`, `gates.csv`, `triage.csv`, `worklog.csv`,
+`engineer_activity.csv` and `members.csv` are optional; without
 them the views that need them are hidden (gates still show what the data can decide).
 
 ### `regression_runs.csv` — one row per simulation
@@ -275,6 +294,16 @@ scorecards** in Team health, one card per person in name order:
 
 The cards are there to see each person's own trend and to support them, not to rank people
 against each other.
+
+### `members.csv` (optional)
+
+```csv
+name,role,skills,capacity_hours
+Asha,"DV lead, memory subsystem",UVM; formal; DDR protocols,40
+```
+
+The team roster shown on each person's progress page. `skills` are separated by
+semicolons; `capacity_hours` draws a capacity line on their time split.
 
 ### Workload
 

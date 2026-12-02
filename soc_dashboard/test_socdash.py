@@ -179,9 +179,9 @@ class MultiProjectTest(unittest.TestCase):
             root, out = self.make_projects(tmp), Path(tmp, "site")
             self.assertEqual(socdash.build_all(root, out, "Portfolio"), 0)
             self.assertEqual(sorted(p.name for p in out.iterdir()),
-                             ["index.html", "lyra-soc-regression.html", "lyra-soc.html",
-                              "nova-io-hub-regression.html", "nova-io-hub.html",
-                              "orion-soc-regression.html", "orion-soc.html"])
+                             ["index.html", "lyra-soc-regression.html", "lyra-soc-team.html", "lyra-soc.html",
+                              "nova-io-hub-regression.html", "nova-io-hub.html",  # no owners.csv, so no team page
+                              "orion-soc-regression.html", "orion-soc-team.html", "orion-soc.html"])
             self.assertIn('"home":"index.html"', (out / "orion-soc.html").read_text())
             index = (out / "index.html").read_text()
             for name in ("Orion SoC", "Lyra SoC", "Nova IO Hub", "orion-soc.html"):
@@ -580,6 +580,33 @@ class ScorecardTest(unittest.TestCase):
             with self.assertRaises(socdash.InputError) as ctx:
                 socdash.load(proj)
             self.assertIn("owner 'Zed' is not in owners.csv", str(ctx.exception))
+
+
+class MemberPageTest(unittest.TestCase):
+    def test_each_person_gets_their_own_weekly_progress(self):
+        m = socdash.build_member_payload(socdash.load(ORION), {})
+        names = [p["name"] for p in m["people"]]
+        self.assertEqual(names, sorted(names, key=str.lower))
+        asha = next(p for p in m["people"] if p["name"] == "Asha")
+        self.assertEqual(asha["role"], "DV lead, memory subsystem")
+        self.assertIn("UVM", asha["skills"])
+        last = asha["weeks"][-1]
+        for key in ("tp", "ran", "target", "plan_open", "bugs_open", "failing", "fixed", "new_fail"):
+            self.assertIn(key, last)
+        self.assertEqual(len(asha["activity"]), 8)
+        self.assertTrue(all(b["status"] in ("open", "fixed") for b in asha["bugs"]))
+        self.assertTrue(all(g["block"] in asha["blocks"] for g in asha["gates"]))
+
+    def test_no_owners_means_no_team_page(self):
+        self.assertIsNone(socdash.build_member_payload(socdash.load(HERE / "projects" / "nova_io_hub"), {}))
+
+    def test_single_build_writes_team_page_and_links_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp, "orion.html")
+            self.assertEqual(socdash.main(["build", "--data", str(ORION), "--out", str(out)]), 0)
+            self.assertTrue(Path(tmp, "orion-team.html").exists())
+            self.assertIn('"team_href":"orion-team.html"', out.read_text())
+            self.assertIn('"team":"orion-team.html"', Path(tmp, "orion-regression.html").read_text())
 
 
 class SafetyTest(unittest.TestCase):
