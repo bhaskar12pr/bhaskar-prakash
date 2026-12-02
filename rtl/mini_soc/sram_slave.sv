@@ -9,6 +9,7 @@ module sram_slave
 ) (
   input logic         clk,
   input logic         rst_n,
+  input logic         stall,     // backpressure: refuse new requests while high
   simple_bus_if.slave bus
 );
   localparam int unsigned IW = $clog2(DEPTH);
@@ -22,7 +23,7 @@ module sram_slave
   wire              accept = bus.req_valid && bus.req_ready;
   wire [IW-1:0]     idx    = bus.req.addr[IW+1:2];
 
-  assign bus.req_ready = !busy_q;
+  assign bus.req_ready = !busy_q && !stall;
   assign bus.rsp_valid = busy_q && (cnt_q == CW'(LATENCY - 1));
   assign bus.rsp       = rsp_q;
 

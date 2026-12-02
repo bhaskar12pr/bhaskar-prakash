@@ -45,12 +45,17 @@ def run_sim(
     waves: bool | None = None,
     vcd: bool = False,
     tag: str | None = None,
+    includes: Sequence[str | Path] = (),
+    build_args: Sequence[str] = (),
 ) -> Path:
     """Compile ``sources`` (relative to rtl/), run ``test_module`` from tb/,
     and return the build directory. Raises if any cocotb test fails.
 
-    ``vcd=True`` (Icarus only) also writes ``<build_dir>/waves.vcd``, which
-    :mod:`python_for_soc_verification.waves` can read.
+    ``includes`` are include directories (relative to rtl/), ``build_args``
+    are passed to the simulator compiler (e.g. ``["--assert"]`` for
+    Verilator). ``vcd=True`` (Icarus only) also writes
+    ``<build_dir>/waves.vcd``, which :mod:`python_for_soc_verification.waves`
+    can read.
     """
     sim = sim or os.getenv("SIM", "icarus")
     if waves is None:
@@ -62,7 +67,8 @@ def run_sim(
     build_dir.mkdir(parents=True, exist_ok=True)
 
     srcs = [Path(s) if Path(s).is_absolute() else RTL_DIR / s for s in sources]
-    build_args: list[str] = []
+    incdirs = [Path(d) if Path(d).is_absolute() else RTL_DIR / d for d in includes]
+    build_args = list(build_args)
     if vcd:
         if sim != "icarus":
             raise ValueError("vcd=True is only supported with icarus")
@@ -82,6 +88,7 @@ def run_sim(
     runner = _IcarusVcd() if vcd and not waves else get_runner(sim)
     runner.build(
         sources=srcs,
+        includes=incdirs,
         hdl_toplevel=toplevel,
         parameters=parameters,
         build_args=build_args,
@@ -90,15 +97,20 @@ def run_sim(
         waves=waves,
         timescale=("1ns", "1ps"),
     )
-    results_xml = runner.test(
-        hdl_toplevel=toplevel,
-        test_module=test_module,
-        testcase=testcase,
-        test_dir=build_dir,
-        extra_env=dict(extra_env or {}),
-        waves=waves,
-        seed=os.getenv("SEED"),
-    )
+    try:
+        results_xml = runner.test(
+            hdl_toplevel=toplevel,
+            test_module=test_module,
+            testcase=testcase,
+            test_dir=build_dir,
+            extra_env=dict(extra_env or {}),
+            waves=waves,
+            seed=os.getenv("SEED"),
+        )
+    except RuntimeError as exc:
+        # The simulator exited non-zero: $fatal, an SVA failure that calls
+        # $stop (Verilator --assert), or a crash.
+        raise SimulationFailure(f"{test_module}: simulator stopped early ({exc})") from exc
     num_tests, num_failed = get_results(results_xml)
     if num_tests == 0 or num_failed:
         raise SimulationFailure(

@@ -15,6 +15,8 @@ module mini_soc_top
   input  req_t               ext_req       [NUM_EXT],
   output logic [NUM_EXT-1:0] ext_rsp_valid,
   output rsp_t               ext_rsp       [NUM_EXT],
+  // per-SRAM backpressure (tie to 0 for a free-running system)
+  input  logic [NUM_SLAVES-1:0] sram_stall,
   // DMA control
   input  logic        dma_start,
   input  dma_cfg_t    dma_cfg,
@@ -56,6 +58,7 @@ module mini_soc_top
     ) u_sram (
       .clk   (clk),
       .rst_n (rst_n),
+      .stall (sram_stall[s]),
       .bus   (s_bus[s])
     );
   end

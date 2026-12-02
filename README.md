@@ -32,6 +32,8 @@ tb/                        cocotb testbenches (one module per DUT/methodology)
   sync_fifo_uvm_tb.py      pyuvm: agent/driver/monitor/scoreboard/coverage/sequences
   axil_timer_tb.py         register tests generated from the RDL model
   fir_filter_tb.py         numpy-checked impulse, step, sine, random-with-gaps
+  mini_soc_tb.py           SoC: 2 bus masters + DMA, reference memory, fairness, backpressure
+  hdl/mini_soc_tb_top.sv   wrapper that flattens the SoC's struct/array ports
 src/python_for_soc_verification/
   sim.py                   run_sim(): build + run + fail on any cocotb failure
   regmodel.py              RegisterMap / Register / Field from SystemRDL
@@ -172,6 +174,40 @@ is reported with the right diagnostic code:
 | undefined macro | `UnknownDirective` |
 | `unique case` with `default` | `CaseRedundantDefault` |
 
+### Simulating the mini SoC (cocotb + Verilator with SVA)
+
+`tests/test_mini_soc_sim.py` runs `tb/mini_soc_tb.py` on Verilator with
+`--assert`, through a thin wrapper (`tb/hdl/mini_soc_tb_top.sv`) that
+flattens the struct and array ports. All the SVA in the RTL (bus protocol,
+arbiter one-hot and lock, crossbar response routing, DMA index range) act as
+live checkers. cocotb 2.x needs **Verilator ≥ 5.036**; the test uses one on
+`PATH` or under `/opt/verilator-*/bin`, and skips otherwise. (Ubuntu 24.04's
+apt package is 5.020, so build it from source; see below.)
+
+| Test | Checks |
+|---|---|
+| `test_read_write_and_latency_per_slave` | data, and per-slave latency equal to `LATENCY` read **from the RTL with pyslang** |
+| `test_byte_strobes` | byte lanes on every slave |
+| `test_decode_error` | `RESP_DECERR` for unmapped addresses, memory undisturbed |
+| `test_concurrent_random_traffic` | 2 masters × 400 random ops against a reference memory model, with contention measured |
+| `test_round_robin_fairness` | grants strictly alternate (`0101…`) on the slowest slave |
+| `test_dma_copy` / `_zero_length` / `_error_and_recovery` | DMA engine function, DONE/ERROR states, recovery |
+| `test_dma_with_concurrent_masters` | DMA under random traffic from both masters |
+| `test_backpressure` | random SRAM `stall`; checks that every arbiter's grant lock is exercised (read from RTL internals) |
+| `test_sva_catches_protocol_violation` | the testbench changes a stalled request on purpose; `simple_bus_if.a_req_stable` must stop the simulation |
+
+Ten RTL bugs were planted one at a time; nine are caught, two of them also
+by RTL assertions (`a_lock_holds`, `a_idx_in_range`). The tenth, removing the
+crossbar's busy-slave mask, is behaviorally equivalent with these SRAM
+slaves (they never accept while busy), so no test can see it.
+
+Building Verilator 5.040:
+
+```bash
+git clone --depth 1 --branch v5.040 https://github.com/verilator/verilator.git
+cd verilator && autoconf && ./configure --prefix=/opt/verilator-5.040 && make -j"$(nproc)" && sudo make install
+```
+
 ### Industrial RTL: lowRISC Ibex
 
 `make ibex` clones the [Ibex](https://github.com/lowRISC/ibex) RISC-V core
@@ -184,8 +220,9 @@ about 270 assertions in the active configuration.
 
 ## Regression
 
-`pytest -n auto` runs 58 tests (60 with an Ibex checkout): 11 simulation
-configurations across the four testbenches, Verilator lint and pyslang
+`pytest -n auto` runs 62 tests (with an Ibex checkout and Verilator ≥
+5.036): 11 Icarus simulation configurations across the four Verilog
+testbenches, the Verilator mini-SoC simulation and SVA test, Verilator lint and pyslang
 elaboration of every RTL file, interface checks (RTL ports vs. the AXI-Lite
 bus model, address width vs. register map), PeakRDL generator runs, unit
 tests for the models, and the complex-RTL elaboration and bug-injection

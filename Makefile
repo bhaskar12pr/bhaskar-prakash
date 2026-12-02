@@ -3,7 +3,7 @@ SIM     ?= icarus
 REGS_OUT = build/regs
 MINI_SOC_SRCS = $(shell grep -v '^+' rtl/mini_soc/files.f)
 
-.PHONY: help install test sim unit lint inspect analyze ibex regs clean
+.PHONY: help install test sim unit lint inspect analyze ibex soc regs clean
 
 help:
 	@echo "make install   create .venv and install the package with dev extras"
@@ -14,6 +14,7 @@ help:
 	@echo "make inspect   print RTL ports and parameters (pyslang)"
 	@echo "make analyze   elaborate rtl/mini_soc: hierarchy, types, FSMs, assertions"
 	@echo "make ibex      clone lowRISC Ibex and elaborate it with pyslang"
+	@echo "make soc       simulate the mini SoC (cocotb + Verilator >= 5.036, SVA on)"
 	@echo "make regs      generate C header, HTML, UVM RAL, IP-XACT, regblock from regs/*.rdl"
 	@echo "make clean     remove build outputs"
 
@@ -38,6 +39,9 @@ lint:
 
 inspect:
 	$(PY) -m python_for_soc_verification.rtl_inspect rtl/*.v
+
+soc:
+	$(PY) -m pytest -v tests/test_mini_soc_sim.py
 
 analyze:
 	$(PY) -m python_for_soc_verification.design_db rtl/mini_soc/files.f --all
