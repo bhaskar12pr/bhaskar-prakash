@@ -823,5 +823,58 @@ class CheckinTest(unittest.TestCase):
             self.assertIn(node, {n["id"] for n in reg["nodes"]}, ip)
 
 
+class LeadBriefTest(unittest.TestCase):
+    """The lead's weekly brief: who needs attention, why, with evidence."""
+    @classmethod
+    def setUpClass(cls):
+        cls.brief = socdash.build_member_payload(socdash.load(ORION), {})["brief"]
+        cls.by = {p["name"]: p for p in cls.brief["people"]}
+
+    def test_working_days_skip_weekends_and_leave(self):
+        fri = D(2026, 11, 20)
+        self.assertEqual(socdash._weekdays_between(D(2026, 11, 13), fri), 5)
+        self.assertEqual(socdash._weekdays_between(D(2026, 11, 13), fri, [(D(2026, 11, 17), D(2026, 11, 18))]), 3)
+
+    def test_people_are_ordered_by_need(self):
+        levels = [p["level"] for p in self.brief["people"]]
+        rank = {"high": 0, "watch": 1, "away": 2, "ok": 3}
+        self.assertEqual(levels, sorted(levels, key=rank.get))
+
+    def test_quiet_person_is_flagged(self):
+        dana = self.by["Dana"]
+        quiet = [r for r in dana["reasons"] if r["kind"] == "quiet"]
+        self.assertEqual(len(quiet), 1)
+        self.assertIn("No check-ins for", quiet[0]["text"])
+
+    def test_failures_after_checkins_carry_evidence(self):
+        broke = [r for r in self.by["Elif"]["reasons"] if r["kind"] == "broke"][0]
+        self.assertEqual(broke["level"], "high")
+        nodes = set(socdash.ip_nodes(socdash.load(ORION)).values())
+        for ref in broke["refs"]:
+            self.assertTrue(ref["ci"].startswith("!"))
+            self.assertTrue(ref["href"].startswith("https://"))
+            self.assertIn(ref["node"], nodes)
+
+    def test_blocked_and_target_reasons(self):
+        kinds = {r["kind"] for r in self.by["Elif"]["reasons"]}
+        self.assertTrue({"blocked", "target", "broke"} <= kinds)
+
+    def test_grid_and_story(self):
+        g = self.brief["grid"]
+        self.assertEqual(len(g["dates"]), 14)
+        self.assertEqual(g["dates"][-1], self.brief["end"])
+        self.assertTrue(all(len(r["cells"]) == 14 for r in g["rows"]))
+        self.assertTrue(self.brief["story"][0].startswith("In the 7 days to "))
+        self.assertTrue(any(s.startswith("Needs you now:") for s in self.brief["story"]))
+
+    def test_without_checkins_the_brief_still_works(self):
+        data = socdash.load(ORION)
+        data["checkins"] = []
+        b = socdash.build_member_payload(data, {})["brief"]
+        self.assertIsNone(b["grid"])
+        self.assertTrue(all(p["week"] is None for p in b["people"]))
+        self.assertTrue(any(r["kind"] == "blocked" for p in b["people"] for r in p["reasons"]))
+
+
 if __name__ == "__main__":
     unittest.main()

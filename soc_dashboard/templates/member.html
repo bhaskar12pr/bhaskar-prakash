@@ -24,6 +24,47 @@
 .ci-stats div { background: var(--surface); padding: 10px 14px; display: grid; gap: 2px; }
 .ci-stats b { font: 600 1.4rem/1.1 var(--font-display); }
 .ci-stats small { color: var(--muted); font-size: .76rem; }
+.brief-story { display: grid; gap: 4px; font-size: .95rem; max-width: 80ch; }
+.brief-story p { margin: 0; }
+.brief-story p:first-child { font-weight: 600; }
+.need-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 12px; }
+.need-card { border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 6px; padding: 10px 12px; display: grid; gap: 6px; align-content: start; min-width: 0; background: var(--surface); }
+.need-card.lv-high { border-left-color: var(--fail); }
+.need-card.lv-watch { border-left-color: var(--warn); }
+.need-card.lv-ok { border-left-color: var(--pass); }
+.need-head { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.need-head h3 { margin: 0; }
+.need-name { font: 600 1rem var(--font-display); }
+.wk-line { margin: 0; font-size: .8rem; }
+.reasons { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; font-size: .84rem; }
+.reasons li { padding-left: 16px; position: relative; overflow-wrap: anywhere; }
+.reasons li::before { content: ""; position: absolute; left: 2px; top: .45em; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.reasons li.r-high::before { background: var(--fail); }
+.reasons li.r-watch::before { background: var(--warn); border-radius: 1px; transform: rotate(45deg); }
+.reasons li.r-win { color: var(--pass-ink); }
+.reasons li.r-win::before { background: none; content: "+"; top: 0; width: auto; height: auto; color: var(--pass-ink); font-weight: 700; }
+.reasons li.r-info { color: var(--muted); }
+.reasons li.more-li::before { display: none; }
+.refs { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: .76rem; margin-top: 2px; }
+.refs a { color: var(--accent); }
+.me-brief { border: 1px solid var(--line); border-radius: 6px; padding: 10px 14px; display: grid; gap: 6px; background: var(--surface); }
+.ci-grid { border-collapse: collapse; font-size: .8rem; }
+.ci-grid th, .ci-grid td { padding: 3px 3px; text-align: center; white-space: nowrap; }
+.ci-grid thead th { font-weight: 500; color: var(--muted); }
+.ci-grid thead th.d span, .ci-grid thead th.d small { display: block; line-height: 1.2; }
+.ci-grid thead th.wkend { opacity: .6; }
+.ci-grid tbody th { text-align: left; padding-right: 12px; }
+.ci-grid .wk2 { border-left: 1px dashed var(--line); padding-left: 6px; }
+.ci-grid td.r, .ci-grid th.r { text-align: right; padding-left: 14px; }
+.ci-grid tbody tr { border-top: 1px solid var(--line); }
+.sq { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 4px; font: 600 .7rem var(--font-mono); background: var(--sunken); color: var(--ink); position: relative; }
+.sq.l1 { background: color-mix(in srgb, var(--accent) 25%, var(--surface)); }
+.sq.l2 { background: color-mix(in srgb, var(--accent) 50%, var(--surface)); }
+.sq.l3 { background: var(--accent); color: var(--surface); }
+.sq.away { background: repeating-linear-gradient(45deg, var(--sunken), var(--sunken) 3px, var(--line) 3px, var(--line) 5px); }
+.sq.red::after { content: ""; position: absolute; right: -2px; top: -2px; width: 8px; height: 8px; border-radius: 50%; background: var(--fail); border: 1.5px solid var(--surface); }
+.lg-red { background: var(--fail) !important; border-radius: 50% !important; }
+.lg-away { background: repeating-linear-gradient(45deg, var(--sunken), var(--sunken) 3px, var(--line) 3px, var(--line) 5px) !important; }
 .opts { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; padding: 10px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; }
 .opts .grp { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .opts .chip { font-size: .78rem; padding: 3px 9px; }
@@ -67,6 +108,27 @@
     <div class="grp"><button type="button" class="chip" id="copy">Copy summary</button><span class="copied" id="copied" aria-live="polite"></span></div>
   </div>
 
+  <section class="band" id="sec-brief" hidden>
+    <div class="band-head"><h2>This week</h2><p id="brief-note"></p></div>
+    <div class="brief-story" id="brief-story"></div>
+    <div class="grid">
+      <div class="panel span-12">
+        <div class="panel-head"><h3>Needs you, strongest reason first</h3><button type="button" class="chip" id="copy-brief">Copy as status update</button></div>
+        <div class="need-grid" id="brief-need"></div>
+      </div>
+      <div class="panel span-12" id="brief-grid-panel">
+        <div class="panel-head"><h3>Check-ins per day, last 14 days</h3>
+          <span class="legend"><span><i style="background:var(--accent)"></i>more check-ins</span><span><i class="lg-red"></i>followed by new failures</span><span><i class="lg-away"></i>on leave</span></span></div>
+        <div class="scroll" tabindex="0" role="region" aria-label="Check-ins per person per day (scrolls sideways)" id="brief-grid"></div>
+        <p class="muted" style="margin:0;font-size:.8rem">"Passing after" and "New failures" compare the run each check-in landed in with the run before. "Still failing" counts tests that started failing this week after their check-in (named the test or touched its instance) and still fail now.</p>
+      </div>
+      <div class="panel span-12" id="brief-ok-panel">
+        <div class="panel-head"><h3>On track or away</h3></div>
+        <div class="need-grid" id="brief-ok"></div>
+      </div>
+    </div>
+  </section>
+
   <section class="band" id="sec-team" hidden>
     <div class="band-head"><h2>Team</h2><p id="team-note"></p></div>
     <div class="grid">
@@ -100,6 +162,7 @@
       </div>
       <span class="owns" id="owns"></span>
     </div>
+    <div class="me-brief" id="me-brief" hidden></div>
     <div class="kpis" id="kpis"></div>
     <p class="muted" style="margin:0;font-size:.82rem">Every number here is this person's own, compared with their own earlier weeks. It is for tracking progress and planning support, not for ranking people.</p>
   </section>
@@ -613,6 +676,136 @@
     });
   }
 
+  /* ---------- lead brief: who needs you this week, and why ---------- */
+  var BR = D.brief;
+  function briefOf(slug) { return BR ? BR.people.filter(function (x) { return x.slug === slug; })[0] : null; }
+  var LEVEL = { high: ["bad", "Needs you"], watch: ["warn", "Keep an eye on"], away: ["", "On leave"], ok: ["ok", "On track"] };
+  function refLinks(r) {
+    var box = node("span", "refs");
+    r.refs.forEach(function (ref) {
+      var one = node("span", "ref");
+      if (ref.node && D.links.regression) { var a = node("a", "mono", ref.label); a.href = D.links.regression + "#" + ref.node; a.title = "Open on the regression page"; one.appendChild(a); }
+      else one.appendChild(node("span", "mono", ref.label));
+      if (ref.ci) {
+        one.appendChild(node("span", "muted", " after "));
+        var href = safeHref(ref.href);
+        if (href) { var c = node("a", "mono", ref.ci); c.href = href; c.target = "_blank"; c.rel = "noopener noreferrer"; c.title = "Open the check-in"; one.appendChild(c); }
+        else one.appendChild(node("span", "mono", ref.ci));
+      }
+      box.appendChild(one);
+    });
+    return box;
+  }
+  function reasonList(x, max) {
+    var ul = node("ul", "reasons");
+    function add(r) {
+      var li = node("li", "r-" + r.level);
+      li.appendChild(node("span", "sr-only", r.level === "high" ? "Needs you: " : "Watch: "));
+      li.appendChild(node("span", null, r.text));
+      if (r.refs.length) li.appendChild(refLinks(r));
+      ul.appendChild(li);
+    }
+    x.reasons.slice(0, max).forEach(add);
+    if (x.reasons.length > max) {
+      var li = node("li", "more-li"), b = node("button", "linkish", "+" + (x.reasons.length - max) + " more"); b.type = "button";
+      b.addEventListener("click", function () { ul.removeChild(li); x.reasons.slice(max).forEach(add); });
+      li.appendChild(b); ul.appendChild(li);
+    }
+    x.heads_up.forEach(function (h) { ul.appendChild(node("li", "r-info", h)); });
+    x.wins.forEach(function (w) { ul.appendChild(node("li", "r-win", w)); });
+    return ul;
+  }
+  function weekLine(x) {
+    var w = x.week; if (!w) return null;
+    var p = node("p", "wk-line");
+    p.appendChild(node("b", null, w.checkins + " check-in" + (w.checkins === 1 ? "" : "s")));
+    p.appendChild(node("span", "muted", " on " + w.days + " day" + (w.days === 1 ? "" : "s") + (w.ips.length ? " · " : "")));
+    w.ips.slice(0, 4).forEach(function (ip, i) { if (i) p.appendChild(node("span", "muted", ", ")); p.appendChild(ipLink(ip[0])); });
+    if (w.ips.length > 4) p.appendChild(node("span", "muted", " +" + (w.ips.length - 4)));
+    return p;
+  }
+  function renderBrief() {
+    $("sec-brief").hidden = !BR;
+    if (!BR) return;
+    $("brief-note").textContent = "The 7 days to " + BR.end + ". Built from blockers, weekly targets, check-ins and the nightly runs, pulse and goals; every line links to its evidence. It is a starting point for a conversation, not a verdict.";
+    var st = $("brief-story"); st.textContent = "";
+    BR.story.forEach(function (s) { st.appendChild(node("p", null, s)); });
+    var need = $("brief-need"), fine = $("brief-ok"); need.textContent = ""; fine.textContent = "";
+    BR.people.forEach(function (x) {
+      var card = node("article", "need-card lv-" + x.level);
+      var head = node("div", "need-head");
+      var nm = node("button", "linkish need-name", x.name); nm.type = "button"; nm.addEventListener("click", function () { choose(x.slug); });
+      head.appendChild(nm);
+      var lv = LEVEL[x.level]; head.appendChild(node("span", "pill " + lv[0], lv[1]));
+      card.appendChild(head);
+      var wl = weekLine(x); if (wl) card.appendChild(wl);
+      card.appendChild(reasonList(x, x.level === "ok" ? 0 : 3));
+      (x.level === "high" || x.level === "watch" ? need : fine).appendChild(card);
+    });
+    if (!need.children.length) need.appendChild(node("p", "empty", "Nobody needs you this week."));
+    $("brief-ok-panel").hidden = !fine.children.length;
+    renderGrid();
+  }
+  function renderGrid() {
+    var G = BR.grid, box = $("brief-grid");
+    $("brief-grid-panel").hidden = !G;
+    if (!G) return;
+    var max = 1; G.rows.forEach(function (r) { r.cells.forEach(function (c) { max = Math.max(max, c.n); }); });
+    var DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    var t = node("table", "ci-grid");
+    var cap = node("caption", "sr-only", "Check-ins per person per day over the last 14 days, with this week's totals"); t.appendChild(cap);
+    var thead = node("thead"), hr = node("tr");
+    hr.appendChild(node("th", null, "Person"));
+    G.dates.forEach(function (d, i) {
+      var dd = new Date(d + "T00:00:00Z"), th = node("th", "d" + (dd.getUTCDay() % 6 === 0 ? " wkend" : "") + (i === 7 ? " wk2" : ""));
+      th.appendChild(node("span", null, DAYS[dd.getUTCDay()].charAt(0))); th.appendChild(node("small", null, String(dd.getUTCDate())));
+      th.title = d; hr.appendChild(th);
+    });
+    ["This week", "IPs", "Passing after", "New failures", "Still failing"].forEach(function (h) { hr.appendChild(node("th", "r", h)); });
+    thead.appendChild(hr); t.appendChild(thead);
+    var tb = node("tbody");
+    G.rows.forEach(function (r) {
+      var x = briefOf(r.slug), w = x && x.week, tr = node("tr");
+      var th = node("th"); var b = node("button", "linkish", r.name); b.type = "button"; b.addEventListener("click", function () { choose(r.slug); }); th.appendChild(b); tr.appendChild(th);
+      r.cells.forEach(function (c, i) {
+        var td = node("td", "d" + (i === 7 ? " wk2" : "")), lvl = c.n === 0 ? 0 : c.n <= max / 3 ? 1 : c.n <= 2 * max / 3 ? 2 : 3;
+        var sq = node("span", "sq l" + lvl + (r.away[i] ? " away" : "") + (c.red ? " red" : ""), c.n ? String(c.n) : "");
+        var said = G.dates[i] + ": " + (r.away[i] ? "on leave" : c.n + " check-in" + (c.n === 1 ? "" : "s")) + (c.red ? ", followed by new failures" : "");
+        sq.title = said; sq.setAttribute("aria-label", said); sq.setAttribute("role", "img");
+        td.appendChild(sq); tr.appendChild(td);
+      });
+      [w ? w.checkins + (w.prev !== w.checkins ? " (" + (w.checkins > w.prev ? "+" : "−") + Math.abs(w.checkins - w.prev) + ")" : "") : "–", w ? String(w.ips.length) : "–",
+       w ? String(w.fixed) : "–", w ? String(w.broke) : "–", w ? String(w.still) : "–"].forEach(function (v, k) {
+        var td = node("td", "r num" + (k === 4 && w && w.still ? " down" : ""), v); tr.appendChild(td);
+      });
+      tb.appendChild(tr);
+    });
+    t.appendChild(tb);
+    box.textContent = ""; box.appendChild(t);
+  }
+  function renderMyBrief() {
+    var x = person && briefOf(person.slug), box = $("me-brief");
+    box.hidden = !x; if (!x) return;
+    box.textContent = "";
+    var head = node("div", "need-head");
+    head.appendChild(node("h3", null, "This week"));
+    var lv = LEVEL[x.level]; head.appendChild(node("span", "pill " + lv[0], lv[1]));
+    box.appendChild(head);
+    var wl = weekLine(x); if (wl) box.appendChild(wl);
+    box.appendChild(reasonList(x, 99));
+  }
+  function briefText() {
+    if (!BR) return "";
+    var lines = [D.project + " team, week to " + BR.end, ""].concat(BR.story, [""]);
+    BR.people.forEach(function (x) {
+      lines.push(x.name + " – " + LEVEL[x.level][1].toLowerCase() + (x.week ? " (" + x.week.checkins + " check-ins on " + x.week.days + " days)" : ""));
+      x.reasons.forEach(function (r) { lines.push("  - " + r.text + (r.refs.length ? ": " + r.refs.map(function (f) { return f.label + (f.ci ? " after " + f.ci : ""); }).join(", ") : "")); });
+      x.heads_up.forEach(function (h) { lines.push("  - " + h); });
+      x.wins.forEach(function (w) { lines.push("  + " + w); });
+    });
+    return lines.join("\n");
+  }
+
   /* ---------- team view ---------- */
   function ciRecent(slug) {
     var p = D.people.filter(function (x) { return x.slug === slug; })[0];
@@ -670,6 +863,7 @@
   /* ---------- copy a summary for one-to-one notes ---------- */
   function summaryText() {
     var p = person;
+    if (!p && BR) return briefText();
     if (!p) return D.project + " team\n" + D.team.rows.map(function (r) { return r.name + ": " + (r.tp == null ? "" : r.tp + "/" + r.ran + " passing, ") + (r.open == null ? "" : r.open + " open") + (r.blocked_now ? ", blocked" : "") + (r.on_leave ? ", on leave" : ""); }).join("\n");
     var w = p.weeks[p.weeks.length - 1], f = p.weeks[0], lines = [];
     lines.push(p.name + (p.role ? " (" + p.role + ")" : "") + ", " + D.project + ", week ending " + w.end);
@@ -691,17 +885,19 @@
     if (p.failing_total) lines.push("Failing now: " + p.failing_total + " tests; longest " + p.failing[0].test + " (" + p.failing[0].days + " days)");
     return lines.join("\n");
   }
-  $("copy").addEventListener("click", function () {
-    var text = summaryText(), done = function (msg) { $("copied").textContent = msg; setTimeout(function () { $("copied").textContent = ""; }, 2500); };
+  function copyText(text, where) {
+    var done = function (msg) { $("copied").textContent = msg; setTimeout(function () { $("copied").textContent = ""; }, 2500); };
     try {
       navigator.clipboard.writeText(text).then(function () { done("Copied"); }, function () { fallback(); });
     } catch (e) { fallback(); }
     function fallback() {
-      var ta = document.createElement("textarea"); ta.value = text; ta.setAttribute("aria-label", "Summary to copy"); ta.style.cssText = "width:100%;min-height:140px;font:.8rem var(--font-mono)";
-      $("opts").appendChild(ta); ta.select(); done("Select all and copy the text below");
+      var ta = document.createElement("textarea"); ta.value = text; ta.setAttribute("aria-label", "Text to copy"); ta.style.cssText = "width:100%;min-height:140px;font:.8rem var(--font-mono)";
+      (where || $("opts")).appendChild(ta); ta.select(); done("Select all and copy the text below");
     }
-  });
+  }
+  $("copy").addEventListener("click", function () { copyText(summaryText()); });
   $("sort").addEventListener("change", renderTeamView);
+  $("copy-brief").addEventListener("click", function () { copyText(briefText(), $("brief-need").parentNode); });
 
   /* ---------- time split ---------- */
   function renderTime() {
@@ -778,9 +974,10 @@
     ["person", "sec-progress", "sec-more", "sec-now"].forEach(function (id) { $(id).hidden = team; });
     if (team) $("sec-checkins").hidden = true;
     $("sec-team").hidden = !team;
+    if (team) renderBrief(); else $("sec-brief").hidden = true;
     $("metrics-grp").hidden = team;
     if (team) { renderTeamView(); }
-    else { renderPerson(); renderBurn(); renderOpen(); renderActivity(); renderTime(); renderGates(); renderCheckins(); renderGoals(); renderBlockers(); renderPulse(); renderFiled(); renderNow(); }
+    else { renderMyBrief(); renderPerson(); renderBurn(); renderOpen(); renderActivity(); renderTime(); renderGates(); renderCheckins(); renderGoals(); renderBlockers(); renderPulse(); renderFiled(); renderNow(); }
     $("footer").textContent = "Generated " + D.generated + " by socdash.py from owners.csv, members.csv and the project's regression, testplan, bug, gate, activity and work-log data.";
   }
   function norm(s) { return String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""); }
@@ -793,7 +990,8 @@
   }
   window.addEventListener("hashchange", function () { choose(location.hash.replace(/^#/, "")); });
   Quick.setup(function () {
-    var items = [{ kind: "View", rank: 0, label: "Team", sub: "Everyone at a glance, skills and team pulse", go: function () { choose("team"); } }].concat(D.people.map(function (p) { return { kind: "Person", rank: 0, label: p.name, sub: (p.role ? p.role + " · " : "") + (p.blocks.join(", ") || p.scopes.join(", ")), go: function () { choose(p.slug); } }; }));
+    var items = [{ kind: "View", rank: 0, label: "Team", sub: "This week's brief, everyone at a glance, skills and team pulse", go: function () { choose("team"); } },
+                 { kind: "View", rank: 0, label: "Who needs me this week", sub: "The lead brief", go: function () { choose("team"); $("sec-brief").scrollIntoView({ block: "start" }); } }].concat(D.people.map(function (p) { return { kind: "Person", rank: 0, label: p.name, sub: (p.role ? p.role + " · " : "") + (p.blocks.join(", ") || p.scopes.join(", ")), go: function () { choose(p.slug); } }; }));
     [["sec-progress", "Progress, week by week"], ["sec-checkins", "Check-ins"], ["sec-more", "Goals, blockers and pulse"], ["sec-now", "Right now"]].forEach(function (s) { items.push({ kind: "Section", rank: 1, label: s[1], sub: "Jump to section", go: function () { $(s[0]).scrollIntoView({ block: "start" }); } }); });
     if (D.links.project) items.push({ kind: "Page", rank: 2, label: D.project + " dashboard", sub: "Open the project dashboard", go: function () { location.href = D.links.project; } });
     if (D.links.regression) items.push({ kind: "Page", rank: 2, label: "Regression drill-down", sub: "Subsystems, modules, instances and tests", go: function () { location.href = D.links.regression; } });

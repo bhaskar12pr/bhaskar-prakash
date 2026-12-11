@@ -31,8 +31,27 @@ The URL hash keeps the choice (`orion-soc.html#ddr-ctrl`).
 ### Team member progress (`<project>-team.html`)
 
 One page per project with an `owners.csv`; pick a person with the buttons at the top (the URL
-keeps the choice, e.g. `orion-soc-team.html#asha`). Every number is that person's own,
-compared with their own earlier weeks:
+keeps the choice, e.g. `orion-soc-team.html#asha`). The page opens on the team.
+
+**This week (the lead brief)**, at the top of the Team view, answers "who needs me and why":
+
+* A few sentences on the 7 days to the latest run: check-ins, IPs, tests passing and new
+  failures after them, failures still open, and who needs you.
+* A card per person, strongest reason first. **Needs you**: blocked 3+ days; tests that
+  started failing this week after their check-ins and still fail (with links to each test on
+  the regression page and to the check-in); behind their weekly target two weeks running.
+  **Keep an eye on**: no check-ins for `quiet_days` working days (leave not counted), behind
+  target this week, tests failing `stuck_days`+, a worried pulse, overdue goals, a forecast
+  at risk or stalled, low-confidence failures (the test was flipping before). Leave coming
+  up and what went well (tests passing after their check-ins, fixes that held, target met)
+  are listed too.
+* **Check-ins per day** for everyone over 14 days, with days followed by new failures marked,
+  leave shaded, and this week's totals: check-ins (vs the week before), IPs, passing after,
+  new failures, still failing.
+* **Copy as status update** copies the whole brief as plain text for an email or meeting.
+
+Each person's own page starts with their part of the brief. Every number below that is the
+person's own, compared with their own earlier weeks:
 
 * **Header**: role and skills (from `members.csv`), blocks owned, readiness of those blocks,
   tests passing, this week's target met or short, open work, and a pass-rate forecast.
@@ -429,6 +448,7 @@ milestones, criteria, file names and settings.
 | `settings.member_weeks` | most weeks the team page can show | 12 |
 | `settings.checkin_cutoff_hour` | check-ins at or after this hour land in the next day's run | 20 |
 | `settings.fix_hold_runs` | runs after which a fixed test must still pass to count as held | 3 |
+| `settings.quiet_days` | working days without a check-in (leave not counted) before the brief says someone has gone quiet | 3 |
 | `settings.overload_factor` | flag a person whose open work is this many times the team average | 1.5 |
 | `gates` | the milestone gates and their order | the 7 gates above |
 | `subsystems` | group blocks into subsystems when the regression CSV has no `subsystem` column | none |

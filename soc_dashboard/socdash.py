@@ -81,7 +81,8 @@ UNASSIGNED = "(unassigned)"
 DEFAULT_SETTINGS = {"intermittent_window": 7, "bug_trend_weeks": 10, "stale_after_days": 3,
                     "test_history_runs": 10, "weeks": 6, "forecast_runs": 10, "stuck_days": 7,
                     "gate_risk_days": 7, "overload_factor": 1.5, "scorecard_weeks": 4, "sparkline_weeks": 8,
-                    "member_weeks": 12, "checkin_cutoff_hour": 20, "fix_hold_runs": 3}
+                    "member_weeks": 12, "checkin_cutoff_hour": 20, "fix_hold_runs": 3,
+                    "quiet_days": 3}
 UNGROUPED = "(no subsystem)"
 
 STATUSES = ("PASS", "FAIL", "TIMEOUT", "ERROR")
@@ -1217,6 +1218,174 @@ def _team_summary(people, data, long_ends):
             "pulse": pulse, "size": len(people)}
 
 
+def _weekdays_between(after: dt.date, upto: dt.date, away=()):
+    """Working days after `after` up to and including `upto`, not counting days inside `away` ranges."""
+    n, d = 0, after + dt.timedelta(days=1)
+    while d <= upto:
+        if d.weekday() < 5 and not any(s <= d <= e for s, e in away):
+            n += 1
+        d += dt.timedelta(days=1)
+    return n
+
+
+def lead_brief(people: list, ci, tree: dict, data: dict, as_of: dt.date) -> dict:
+    """What a verification lead needs this week: who needs them and why, with the evidence.
+
+    For each person, over the 7 days to `as_of`: their check-ins (how many, which days, which
+    IPs), what passed or broke after them, and whether those new failures are still failing.
+    Then the reasons to step in, strongest first: blocked, failures after their check-ins that
+    are still failing, behind their weekly target, gone quiet (no check-ins for `quiet_days`
+    working days, leave excluded), long-failing tests, a worried pulse, overdue goals, and a
+    forecast at risk. Each reason carries links to its evidence. Plain text only.
+
+    "Still failing after their check-ins" uses the blamelist (see checkin_impact): tests failing
+    now whose failure streak began this week, where this person's check-in landed between the
+    last pass and the first failure and named the test or touched its instance.
+    """
+    cfg = data["config"]["settings"]
+    impacts = ci["impacts"] if ci else None
+    nodes_all = ip_nodes(data)
+    order, status = test_status_by_run(data) if ci else ([], {})
+    run_dates = [d for _, d in order]
+    culprits = defaultdict(list)  # person -> [{test, checkin, link, node, flaky}]
+    for t in tree["tests"] if ci else []:
+        if t["status"] in ("PASS", "NOT RUN"):
+            continue
+        key = (t["ss"], t["mod"], t["inst"], t["test"])
+        st, sus = status.get(key, {}), ci["suspects"].get(key, {})
+        passes = [i for i, v in st.items() if v == "PASS"]
+        first = min((i for i in st if i > max(passes, default=-1)), default=None)
+        if first is None or first not in sus or run_dates[first] < as_of - dt.timedelta(days=6):
+            continue
+        for cidx, score in sus[first]["c"]:
+            c = impacts[cidx]
+            if score >= 2 and not any(x["test"] == f"{t['inst']}/{t['test']}" for x in culprits[c["owner"]]):
+                culprits[c["owner"]].append({"test": f"{t['inst']}/{t['test']}", "checkin": c["id"], "link": c["link"],
+                                             "node": nodes_all.get(f"{t['mod']}/{t['inst']}"), "flaky": sus[first]["flaky"]})
+    start = as_of - dt.timedelta(days=6)
+    prev_start = start - dt.timedelta(days=7)
+    nodes = ip_nodes(data)
+    out_people, grid_rows = [], []
+    grid_dates = [(as_of - dt.timedelta(days=k)).isoformat() for k in range(13, -1, -1)]
+    totals = Counter()
+    team_ips = set()
+    for p in people:
+        name, reasons, wins = p["name"], [], []
+        away = [(dt.date.fromisoformat(l["start"]), dt.date.fromisoformat(l["end"])) for l in p["leave"]]
+        on_leave = any(l["now"] for l in p["leave"])
+        week = None
+        if impacts is not None:
+            mine = [c for c in impacts if c["owner"] == name and c["date"] <= as_of.isoformat()]
+            wk = [c for c in mine if c["date"] >= start.isoformat()]
+            prev = [c for c in mine if prev_start.isoformat() <= c["date"] < start.isoformat()]
+            landed = [c for c in wk if c["run_index"] is not None]
+            still = culprits.get(name, [])
+            firm = [x for x in still if not x["flaky"]]
+            ips = Counter(ip for c in wk for ip in c["ips"])
+            last = max((c["date"] for c in mine), default=None)
+            week = {"checkins": len(wk), "prev": len(prev), "days": len({c["date"] for c in wk}),
+                    "ips": ips.most_common(), "fixed": sum(len(c["fixed"]) for c in landed),
+                    "held": sum(c["held"] or 0 for c in landed),
+                    "broke": sum(len(c["broke"]) for c in landed), "still": len(still), "pending": len(wk) - len(landed),
+                    "last": last}
+            totals.update({"checkins": len(wk), "prev": len(prev), "fixed": week["fixed"], "broke": week["broke"], "still": len(still)})
+            if wk:
+                totals["active"] += 1
+            team_ips.update(ips)
+            per_day = Counter(c["date"] for c in mine)
+            red_day = {c["date"] for c in mine if c.get("broke")}
+            grid_rows.append({"name": name, "slug": p["slug"], "cells": [{"n": per_day[d], "red": d in red_day} for d in grid_dates],
+                              "away": [any(s <= dt.date.fromisoformat(d) <= e for s, e in away) for d in grid_dates]})
+            if still:
+                refs = [{"label": x["test"], "ci": x["checkin"], "node": x["node"], "href": x["link"]} for x in still[:4]]
+                reasons.append({"level": "high" if firm else "watch", "kind": "broke",
+                                "text": f"{len(still)} test{'s' if len(still) != 1 else ''} started failing this week after their check-ins and still fail{'s' if len(still) == 1 else ''}"
+                                        + ("" if firm else f" ({'they were' if len(still) != 1 else 'it was'} flipping before, so low confidence)"),
+                                "refs": refs})
+            quiet = _weekdays_between(dt.date.fromisoformat(last), as_of, away) if last else None
+            if not on_leave and (last is None or quiet >= cfg["quiet_days"]):
+                reasons.append({"level": "watch", "kind": "quiet",
+                                "text": f"No check-ins for {quiet} working days (last on {last})" if last else "No check-ins yet",
+                                "refs": []})
+            if week["fixed"]:
+                wins.append(f"{week['fixed']} test{'s' if week['fixed'] != 1 else ''} passing after their check-ins"
+                            + (f", {week['held']} still passing {cfg['fix_hold_runs']} runs later" if week["held"] else ""))
+        for b in p["blockers"]:
+            if b["ongoing"]:
+                reasons.append({"level": "high" if b["days"] >= 3 else "watch", "kind": "blocked",
+                                "text": f"Blocked {b['days']} day{'s' if b['days'] != 1 else ''}: {b['reason']}" + (f" ({b['note']})" if b["note"] else ""),
+                                "refs": []})
+        w = p["weeks"]
+        if w and w[-1]["target"] is not None and w[-1]["tp"] < w[-1]["target"]:
+            short = w[-1]["target"] - w[-1]["tp"]
+            again = len(w) > 1 and w[-2]["target"] is not None and w[-2]["tp"] < w[-2]["target"]
+            reasons.append({"level": "high" if again else "watch", "kind": "target",
+                            "text": f"{short} short of this week's target ({w[-1]['tp']} of {w[-1]['target']} passing)" + (", second week running" if again else ""),
+                            "refs": []})
+        elif w and w[-1]["target"] is not None:
+            wins.append(f"Met this week's target ({w[-1]['tp']} of {w[-1]['target']})")
+        if len(w) > 1 and w[-1]["tp"] > w[-2]["tp"]:
+            up = w[-1]["tp"] - w[-2]["tp"]
+            wins.append(f"+{up} test{'s' if up != 1 else ''} passing since last week")
+        stuck = [f for f in p["failing"] if (f["days"] or 0) >= data["config"]["settings"]["stuck_days"]]
+        if stuck:
+            n_stuck = sum(1 for _ in stuck) if p["failing_total"] <= len(p["failing"]) else f"{len(stuck)}+"
+            reasons.append({"level": "watch", "kind": "stuck",
+                            "text": f"{n_stuck} test{'s' if len(stuck) != 1 else ''} failing {cfg['stuck_days']}+ days; longest {stuck[0]['test']} ({stuck[0]['days']} days)",
+                            "refs": [{"label": f"{f['where']}/{f['test']}", "node": nodes.get(f["where"]) or nodes.get(f["where"].split("/")[0])} for f in stuck[:3]]})
+        if p["pulse"]:
+            q = p["pulse"][-1]
+            if q["blockers"] is not None and q["blockers"] >= 4:
+                reasons.append({"level": "watch", "kind": "pulse", "text": f"Says they are blocked ({q['blockers']:g} of 5) in this week's pulse", "refs": []})
+            if q["confidence"] is not None and q["confidence"] <= 2:
+                reasons.append({"level": "watch", "kind": "pulse", "text": f"Low confidence ({q['confidence']:g} of 5) in this week's pulse", "refs": []})
+            if q["workload"] is not None and q["workload"] >= 5:
+                reasons.append({"level": "watch", "kind": "pulse", "text": "Workload at 5 of 5 in this week's pulse", "refs": []})
+        late = [g for g in p["goals"] if g["overdue"]]
+        if late:
+            reasons.append({"level": "watch", "kind": "goals", "text": f"{len(late)} goal{'s' if len(late) != 1 else ''} overdue: " + "; ".join(g["goal"] for g in late[:2]), "refs": []})
+        fs = (p["forecast"] or {}).get("status")
+        if fs in ("at_risk", "stalled"):
+            reasons.append({"level": "watch", "kind": "forecast",
+                            "text": "Pass rate is not improving" if fs == "stalled" else "Pass rate forecast misses the milestone date", "refs": []})
+        heads = [f"On leave until {l['end']}" if l["now"] else f"Leave {l['start']} to {l['end']}" for l in p["leave"]
+                 if l["now"] or (l["upcoming"] and dt.date.fromisoformat(l["start"]) <= as_of + dt.timedelta(days=14))]
+        order = {"high": 0, "watch": 1}
+        reasons.sort(key=lambda r: order[r["level"]])
+        level = "away" if on_leave else reasons[0]["level"] if reasons else "ok"
+        out_people.append({"name": name, "slug": p["slug"], "level": level, "reasons": reasons, "wins": wins,
+                           "heads_up": heads, "week": week})
+    rank = {"high": 0, "watch": 1, "away": 2, "ok": 3}
+    out_people.sort(key=lambda x: (rank[x["level"]], -sum(r["level"] == "high" for r in x["reasons"]), -len(x["reasons"]), x["name"].lower()))
+
+    def names(level):
+        return [x for x in out_people if x["level"] == level]
+    story = []
+    if impacts is not None:
+        d = totals["checkins"] - totals["prev"]
+        story.append(f"In the 7 days to {as_of.isoformat()}, {totals['active']} of {len(people)} people made {totals['checkins']} check-ins "
+                     f"across {len(team_ips)} IPs ({'+' if d >= 0 else '−'}{abs(d)} on the week before).")
+        story.append(f"They were followed by {totals['fixed']} tests passing and {totals['broke']} new failures.")
+        still_tests = {x["test"] for v in culprits.values() for x in v}
+        if still_tests:
+            story.append(f"{len(still_tests)} test{'s' if len(still_tests) != 1 else ''} that started failing this week {'are' if len(still_tests) != 1 else 'is'} still failing; "
+                         "the check-ins that landed just before are listed under each person.")
+    hi, watch = names("high"), names("watch")
+    if hi:
+        story.append("Needs you now: " + "; ".join(f"{x['name']} – {x['reasons'][0]['text'][:1].lower() + x['reasons'][0]['text'][1:]}" for x in hi) + ".")
+    if watch:
+        story.append("Keep an eye on " + ", ".join(x["name"] for x in watch) + ".")
+    ok = names("ok")
+    if ok:
+        story.append(", ".join(x["name"] for x in ok) + (" is" if len(ok) == 1 else " are") + " on track.")
+    away_now = names("away")
+    if away_now:
+        story.append(", ".join(x["name"] for x in away_now) + " on leave.")
+    return {"start": start.isoformat(), "end": as_of.isoformat(), "story": story, "people": out_people,
+            "grid": {"dates": grid_dates, "rows": grid_rows} if impacts is not None else None,
+            "quiet_days": cfg["quiet_days"]}
+
+
 def build_member_payload(data: dict, links: dict) -> dict | None:
     """Progress for each team member, week by week, for the team member page.
 
@@ -1262,7 +1431,8 @@ def build_member_payload(data: dict, links: dict) -> dict | None:
 
     roster = {m["name"]: m for m in data.get("members", [])}
     span = cfg["settings"]["member_weeks"]
-    impacts = checkin_impact(data)["impacts"] if data.get("checkins") else None
+    ci = checkin_impact(data) if data.get("checkins") else None
+    impacts = ci["impacts"] if ci else None
     long_ends = [(as_of - dt.timedelta(days=7 * w)).isoformat() for w in range(span - 1, -1, -1)]
     people = []
     for name in sorted({o["owner"] for o in data["owners"]}, key=str.lower):
@@ -1337,6 +1507,7 @@ def build_member_payload(data: dict, links: dict) -> dict | None:
         "need": milestone["need"], "gate_names": [g["name"] for g in gates["gates"]],
         "stuck_days": cfg["settings"]["stuck_days"], "people": people,
         "team": _team_summary(people, data, long_ends),
+        "brief": lead_brief(people, ci, tree, data, as_of),
         "ip_nodes": ip_nodes(data),
         "cutoff_hour": cfg["settings"]["checkin_cutoff_hour"], "hold_runs": cfg["settings"]["fix_hold_runs"],
         "weeks_options": [w for w in (4, 8, 12) if w <= span] or [span],

@@ -559,7 +559,7 @@ def checkin_rows(spec, out):
     for who in people:
         areas = sorted(mine[who])
         for k in range(span):
-            day = dates[-1] + dt.timedelta(days=3) - dt.timedelta(days=k)  # a few land after the last run
+            day = dates[-1] - dt.timedelta(days=k)
             if day.weekday() >= 5 or rng.random() < 0.45:
                 continue
             mod, inst = rng.choice(areas)
@@ -567,6 +567,15 @@ def checkin_rows(spec, out):
             title = {"test": f"Add {mod} coverage test", "tb": f"{inst} agent: tidy sequences", "env": "Regression farm: bump seed count",
                      "doc": f"Update {mod} testplan notes"}[kind]
             add(who, day, [f"{mod}/{inst}" if kind != "env" else mod], title, kind)
+    for who in people[:2]:  # made after the cut-off on the last run's day: not in a nightly run yet
+        mod, inst = sorted(mine[who])[0]
+        n[0] += rng.randint(1, 4)
+        when = dt.datetime.combine(dates[-1], dt.time(rng.randint(20, 22), rng.choice([0, 15, 30, 45])))
+        rows.append([f"!{n[0]}", who, when.strftime("%Y-%m-%d %H:%M"), f"{mod}/{inst}", f"{inst} agent: tidy sequences",
+                     f"https://gitlab.example.com/{project}/dv/-/merge_requests/{n[0]}", "tb", "", ""])
+    if len(people) > 3:  # one person has gone quiet this week, for the lead brief to notice
+        quiet_from = (dates[-1] - dt.timedelta(days=5)).isoformat()
+        rows = [r for r in rows if not (r[1] == people[3] and r[2] >= quiet_from)]
     rows.sort(key=lambda r: r[2])
     return rows
 
