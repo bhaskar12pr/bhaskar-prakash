@@ -7,7 +7,7 @@ name = "python_for_soc_verification"
 version = "0.1.0"
 description = "SoC verification with Python: cocotb, pyuvm, cocotbext-axi, cocotb-coverage, SystemRDL/PeakRDL and pyslang"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"  # cocotb-coverage 2.x needs 3.11+
 dependencies = [
     "cocotb>=2.0",               # simulator interface + test runner
     "pyuvm>=4.0",                # UVM in Python
