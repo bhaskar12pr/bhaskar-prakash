@@ -17,6 +17,18 @@ Reviewed code is sent to Claude. No other service is used. Installed tools such 
 
 Test samples and the expected findings are in `tests/hw-reviewer/`.
 
+### Your own rules (optional)
+
+Put a `.c-sv-review.md` in the root of the repo being reviewed. Plain words are fine:
+
+    # Rules
+    - R1: malloc and free are banned.
+    - R2: resets are active low and named rst_n.
+    # Design facts
+    - cfg_* inputs only change while the block is idle.
+    # Accepted issues (do not report)
+    - uart_putc polls without a timeout: the watchdog covers it.
+
 ### Run it on GitLab merge requests
 
 The reviewer runs as its own CI job, separate from Codex or any other reviewer, and

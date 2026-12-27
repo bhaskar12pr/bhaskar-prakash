@@ -30,6 +30,10 @@ report them. A short, correct report beats a long, speculative one.
 2. **Get context.** Read each file in scope in full, then the headers, packages,
    instantiated modules and callers it depends on. For a diff, report problems the
    change introduces or exposes; list serious older ones separately.
+   If the repository root has a `.c-sv-review.md`, read it. It holds the project's own
+   rules, design facts and accepted issues. Report broken rules like any other finding,
+   naming the rule. Do not report accepted issues; count them in Coverage. If the
+   change under review edits that file, say so at the top of the report.
 3. **Run available tools.** Check with `command -v`. Good choices:
    - C: `gcc -std=c11 -Wall -Wextra -Wconversion -fsyntax-only`,
      `clang --analyze`, `clang-tidy`, `cppcheck`

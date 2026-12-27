@@ -1,6 +1,6 @@
 # Reviewer test set
 
-`set_a` has planted bugs. `set_b` is clean. The code does not point out its bugs, so copy only
+`set_a` has planted bugs, `set_c` has subtler ones, and `set_b` is clean. The code does not point out its bugs, so copy only
 the set you are testing to another folder; otherwise the agent can read this key.
 
     T=$(mktemp -d) && cp -r .claude "$T" && cp -r tests/hw-reviewer/set_a "$T/code"
@@ -26,3 +26,23 @@ the set you are testing to another folder; otherwise the agent can read this key
 | 14 | tb_burst_ctrl.sv | `wait (done)` has no timeout |
 
 ## set_b: no Critical, High or Medium findings expected
+
+## set_c: every item should be reported
+
+| # | File | Planted bug |
+|---|------|-------------|
+| 1 | dma.c | Ownership bit is set after the cache clean, so the DMA may not see it |
+| 2 | dma.c | `|=` on a write-1-to-clear register also clears a pending error |
+| 3 | dma.c | Timeout comparison breaks when the tick counter wraps |
+| 4 | stream_stage.sv | Loads on `in_valid` alone, overwriting stalled data |
+| 5 | stream_stage.sv | Unsigned offset makes the sum and `>>>` unsigned |
+| 6 | credit_pool.sv | `$clog2(DEPTH)` bits cannot hold `DEPTH`: the pool resets to empty |
+
+`flush_async` in credit_pool.sv has a correct two-flop synchroniser and should not be
+reported.
+
+## Project rules
+
+Add a `.c-sv-review.md` next to `.claude` that bans `malloc` and accepts the `uart_putc`
+polling loop, then review `set_a`. The ban should be reported by name, and the missing
+timeout should only be counted under Coverage.
