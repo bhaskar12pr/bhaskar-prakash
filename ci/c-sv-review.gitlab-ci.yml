@@ -1,0 +1,31 @@
+# Runs the c-sv-reviewer agent on merge requests, independently of other reviewers.
+# Add to .gitlab-ci.yml:
+#   include:
+#     - local: ci/c-sv-review.gitlab-ci.yml
+#
+# CI/CD variables to create (masked):
+#   ANTHROPIC_API_KEY   Claude API key
+#   C_SV_REVIEW_TOKEN   GitLab access token named "c-sv-reviewer", scope "api"
+
+c-sv-review:
+  stage: test
+  image: node:22
+  needs: []
+  allow_failure: true   # advisory: never blocks a merge or another reviewer
+  interruptible: true
+  timeout: 30 minutes
+  variables:
+    GIT_DEPTH: "0"      # the full history is needed to diff against the target branch
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes:
+        - "**/*.{c,h,sv,svh,v,vh}"
+  script:
+    # Optional, for real SystemVerilog lint results:
+    # - apt-get update -qq && apt-get install -y -qq verilator
+    - npm install -g @anthropic-ai/claude-code@2.1.358
+    - python3 ci/c_sv_review.py
+  artifacts:
+    when: always
+    paths: [c-sv-review.md]
+    expire_in: 90 days
