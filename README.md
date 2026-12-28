@@ -42,6 +42,8 @@ Setup: in **Settings > Secrets and variables > Actions**, add a repository secre
   workflow to raise or lower that.
 - Verilator is installed on the runner for SystemVerilog checks.
 - Pull requests from forks are not reviewed, because GitHub gives them no secrets.
+- Anyone with write access to this repo could change the workflow and read the API key,
+  so give write access only to people you trust with it.
 - Each report is also kept for 90 days as the `c-sv-review` artifact.
 
 Test the script with `python3 -m unittest tests/test_c_sv_review.py`.
