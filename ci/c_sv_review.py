@@ -34,13 +34,21 @@ def run_review(base, head):
            if k not in ("C_SV_REVIEW_TOKEN", "CI_JOB_TOKEN")}
     done = subprocess.run(
         ["claude", "--agent", NAME, "--setting-sources", "project",
-         "--strict-mcp-config", "--output-format", "json", "-p", prompt,
+         "--strict-mcp-config", "--output-format", "json",
+         "--max-budget-usd", os.environ.get("C_SV_REVIEW_MAX_USD") or "2",
+         "-p", prompt,
          "--allowedTools", TOOLS],
         env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True)
     try:
         result = json.loads(done.stdout)
     except ValueError:
         result = {}
+    cost = result.get("total_cost_usd")
+    if cost is not None:
+        print(f"Review cost: ${cost:.2f}")
+    if result.get("subtype") == "error_max_budget_usd":
+        sys.exit("Review stopped at the spending limit, so nothing was posted. "
+                 "Raise C_SV_REVIEW_MAX_USD or split the merge request.")
     text = result.get("result")
     if done.returncode or result.get("is_error") or not text:
         sys.exit(clean(f"Review failed (exit {done.returncode}): "

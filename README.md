@@ -46,5 +46,8 @@ adds one comment per pipeline. It never blocks a merge.
    `C_SV_REVIEW_TOKEN` (that token) and `ANTHROPIC_API_KEY`. Leave "Protected" off,
    or the job cannot see them on ordinary branches.
 
+The job installs Verilator on the runner for SystemVerilog checks, and stops a review
+that reaches $2. Change `C_SV_REVIEW_MAX_USD` in the job file to raise or lower that.
+
 Each report is also saved for 90 days as the job artifact `c-sv-review.md`.
 Test the script with `python3 -m unittest tests/test_c_sv_review.py`.

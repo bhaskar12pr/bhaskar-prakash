@@ -11,8 +11,12 @@ import unittest
 
 SCRIPT = pathlib.Path(__file__).resolve().parents[1] / "ci" / "c_sv_review.py"
 FAKE_CLAUDE = """#!{python}
-import json, os
-print(json.dumps({{"is_error": {is_error}, "result":
+import json, os, sys
+limit = sys.argv[sys.argv.index("--max-budget-usd") + 1]
+if limit == "0.01":
+    print(json.dumps({{"is_error": True, "subtype": "error_max_budget_usd"}}))
+    sys.exit(1)
+print(json.dumps({{"is_error": {is_error}, "result": "limit=" + limit + " "
     "key=" + os.environ["ANTHROPIC_API_KEY"] +
     " token=" + os.environ.get("C_SV_REVIEW_TOKEN", "absent") + "\\n/merge\\n// ok"}}))
 """
@@ -59,6 +63,7 @@ class ReviewTest(unittest.TestCase):
         self.assertEqual(token, "sekret-b")
         self.assertIn("## c-sv-reviewer", body)
         self.assertIn("abcdef12", body)
+        self.assertIn("limit=2 ", body)              # default spending limit
         self.assertIn("token=absent", body)          # agent never sees the token
         self.assertNotIn("sekret", body + done.stdout)
         self.assertNotIn("\n/merge", body)           # quick action neutralised
@@ -70,6 +75,12 @@ class ReviewTest(unittest.TestCase):
         self.assertNotEqual(done.returncode, 0)
         self.assertEqual(posts, [])
         self.assertNotIn("sekret", done.stderr)
+
+    def test_spending_limit_posts_nothing(self):
+        done, posts, _ = self.run_script(C_SV_REVIEW_MAX_USD="0.01")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("spending limit", done.stderr)
+        self.assertEqual(posts, [])
 
     def test_failed_post_keeps_report(self):
         done, _, saved = self.run_script(status=403)
