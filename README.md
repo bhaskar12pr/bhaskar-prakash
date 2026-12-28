@@ -29,25 +29,19 @@ Put a `.c-sv-review.md` in the root of the repo being reviewed. Plain words are 
     # Accepted issues (do not report)
     - uart_putc polls without a timeout: the watchdog covers it.
 
-### Run it on GitLab merge requests
+### Run it on GitHub pull requests
 
-The reviewer runs as its own CI job, separate from Codex or any other reviewer, and
-adds one comment per pipeline. It never blocks a merge.
+`.github/workflows/c-sv-review.yml` reviews every pull request that touches C,
+SystemVerilog or Verilog files, separately from Codex or any other reviewer. It adds
+one comment per push, headed `c-sv-reviewer`, and does not block merging.
 
-1. Copy `.claude/agents/c-sv-reviewer.md` and the `ci/` folder into the GitLab repo.
-2. Add to `.gitlab-ci.yml`:
+Setup: in **Settings > Secrets and variables > Actions**, add a repository secret named
+`ANTHROPIC_API_KEY`. Until then the job runs but skips the review.
 
-       include:
-         - local: ci/c-sv-review.gitlab-ci.yml
+- Each review is paid. It stops at about $2; change `C_SV_REVIEW_MAX_USD` in the
+  workflow to raise or lower that.
+- Verilator is installed on the runner for SystemVerilog checks.
+- Pull requests from forks are not reviewed, because GitHub gives them no secrets.
+- Each report is also kept for 90 days as the `c-sv-review` artifact.
 
-3. Create an access token **named `c-sv-reviewer`** with scope `api` and role
-   Reporter (project **Settings > Access tokens**). Comments appear under that name.
-4. In **Settings > CI/CD > Variables**, add two masked variables:
-   `C_SV_REVIEW_TOKEN` (that token) and `ANTHROPIC_API_KEY`. Leave "Protected" off,
-   or the job cannot see them on ordinary branches.
-
-The job installs Verilator on the runner for SystemVerilog checks, and stops a review
-that reaches $2. Change `C_SV_REVIEW_MAX_USD` in the job file to raise or lower that.
-
-Each report is also saved for 90 days as the job artifact `c-sv-review.md`.
 Test the script with `python3 -m unittest tests/test_c_sv_review.py`.

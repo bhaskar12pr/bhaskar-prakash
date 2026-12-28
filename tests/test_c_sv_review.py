@@ -1,4 +1,4 @@
-"""Tests ci/c_sv_review.py with a stand-in claude and a local stand-in GitLab."""
+"""Tests ci/c_sv_review.py with a stand-in claude and a local stand-in GitHub."""
 import http.server
 import json
 import os
@@ -18,18 +18,18 @@ if limit == "0.01":
     sys.exit(1)
 print(json.dumps({{"is_error": {is_error}, "result": "limit=" + limit + " "
     "key=" + os.environ["ANTHROPIC_API_KEY"] +
-    " token=" + os.environ.get("C_SV_REVIEW_TOKEN", "absent") + "\\n/merge\\n// ok"}}))
+    " token=" + os.environ.get("REVIEW_TOKEN", "absent") + "\\n@someone\\n`@(posedge clk) @x`" + "y" * {pad}}}))
 """
 
 
 class ReviewTest(unittest.TestCase):
-    def run_script(self, status=201, is_error=False, **overrides):
+    def run_script(self, status=201, is_error=False, pad=0, **overrides):
         posts = []
 
         class Handler(http.server.BaseHTTPRequestHandler):
             def do_POST(self):
                 data = self.rfile.read(int(self.headers["Content-Length"]))
-                posts.append((self.path, self.headers["PRIVATE-TOKEN"],
+                posts.append((self.path, self.headers["Authorization"],
                               json.loads(data)["body"]))
                 self.send_response(status)
                 self.end_headers()
@@ -43,14 +43,15 @@ class ReviewTest(unittest.TestCase):
         threading.Thread(target=server.serve_forever, daemon=True).start()
         with tempfile.TemporaryDirectory() as d:
             fake = pathlib.Path(d, "claude")
-            fake.write_text(FAKE_CLAUDE.format(python=sys.executable, is_error=is_error))
+            fake.write_text(FAKE_CLAUDE.format(python=sys.executable, is_error=is_error,
+                                               pad=pad))
             fake.chmod(0o755)
             env = {**os.environ, "PATH": f"{d}:{os.environ['PATH']}",
                    "no_proxy": "127.0.0.1", "ANTHROPIC_API_KEY": "sekret-a",
-                   "C_SV_REVIEW_TOKEN": "sekret-b", "CI_PROJECT_ID": "7",
-                   "CI_API_V4_URL": f"http://127.0.0.1:{server.server_port}/api/v4",
-                   "CI_MERGE_REQUEST_IID": "3", "CI_COMMIT_SHA": "abcdef1234",
-                   "CI_MERGE_REQUEST_DIFF_BASE_SHA": "123456", **overrides}
+                   "REVIEW_TOKEN": "sekret-b", "GITHUB_REPOSITORY": "o/r",
+                   "GITHUB_API_URL": f"http://127.0.0.1:{server.server_port}",
+                   "PR_NUMBER": "3", "HEAD_SHA": "abcdef1234",
+                   "BASE_SHA": "123456", **overrides}
             done = subprocess.run([sys.executable, str(SCRIPT)], cwd=d, env=env,
                                   capture_output=True, text=True)
             return done, posts, pathlib.Path(d, "c-sv-review.md").exists()
@@ -59,15 +60,15 @@ class ReviewTest(unittest.TestCase):
         done, posts, saved = self.run_script()
         self.assertEqual(done.returncode, 0, done.stderr)
         (path, token, body), = posts
-        self.assertEqual(path, "/api/v4/projects/7/merge_requests/3/notes")
-        self.assertEqual(token, "sekret-b")
+        self.assertEqual(path, "/repos/o/r/issues/3/comments")
+        self.assertEqual(token, "Bearer sekret-b")
         self.assertIn("## c-sv-reviewer", body)
         self.assertIn("abcdef12", body)
         self.assertIn("limit=2 ", body)              # default spending limit
         self.assertIn("token=absent", body)          # agent never sees the token
         self.assertNotIn("sekret", body + done.stdout)
-        self.assertNotIn("\n/merge", body)           # quick action neutralised
-        self.assertIn("\n// ok", body)
+        self.assertNotIn("@someone", body)           # nobody gets notified
+        self.assertIn("`@(posedge clk) @x`", body)   # code is left alone
         self.assertTrue(saved)
 
     def test_failed_review_posts_nothing(self):
@@ -87,9 +88,21 @@ class ReviewTest(unittest.TestCase):
         self.assertNotEqual(done.returncode, 0)
         self.assertTrue(saved)
 
+    def test_long_report_is_cut_to_fit(self):
+        done, posts, _ = self.run_script(pad=70000)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertLess(len(posts[0][2]), 65536)
+        self.assertIn("Cut short", posts[0][2])
+
+    def test_no_api_key_skips(self):
+        done, posts, _ = self.run_script(ANTHROPIC_API_KEY="")
+        self.assertEqual(done.returncode, 0)
+        self.assertIn("Review skipped", done.stdout)
+        self.assertEqual(posts, [])
+
     def test_missing_variable_is_named(self):
-        done, posts, _ = self.run_script(C_SV_REVIEW_TOKEN="")
-        self.assertIn("C_SV_REVIEW_TOKEN", done.stderr)
+        done, posts, _ = self.run_script(REVIEW_TOKEN="")
+        self.assertIn("REVIEW_TOKEN", done.stderr)
         self.assertEqual(posts, [])
 
 
