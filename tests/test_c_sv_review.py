@@ -106,5 +106,46 @@ class ReviewTest(unittest.TestCase):
         self.assertEqual(posts, [])
 
 
+class NeedsTest(unittest.TestCase):
+    def needs(self, *files, key="true", remove=None):
+        with tempfile.TemporaryDirectory() as d:
+            def git(*args):
+                return subprocess.run(
+                    ["git", "-c", "user.name=t", "-c", "user.email=t@example.com",
+                     "-c", "commit.gpgsign=false", *args],
+                    cwd=d, check=True, capture_output=True, text=True).stdout.strip()
+            git("init", "-q")
+            if remove:
+                pathlib.Path(d, remove).write_text("x")
+                git("add", ".")
+            git("commit", "-q", "--allow-empty", "-m", "base")
+            base = git("rev-parse", "HEAD")
+            if remove:
+                pathlib.Path(d, remove).unlink()
+            for name in files:
+                path = pathlib.Path(d, name)
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("x")
+            git("add", ".")
+            git("commit", "-q", "-m", "change")
+            out = pathlib.Path(d, "out")
+            out.touch()
+            subprocess.run(["bash", str(SCRIPT.with_name("c_sv_review_needs.sh"))],
+                           cwd=d, check=True, capture_output=True,
+                           env={**os.environ, "HAS_KEY": key, "BASE_SHA": base,
+                                "HEAD_SHA": git("rev-parse", "HEAD"),
+                                "GITHUB_OUTPUT": str(out)})
+            return out.read_text().split()
+
+    def test_needs(self):
+        both = ["review=true", "verilator=true"]
+        self.assertEqual(self.needs("src/a.c"), ["review=true"])
+        self.assertEqual(self.needs("src/a.c", "rtl/my mux.sv"), both)
+        self.assertEqual(self.needs("rtl/a.vh"), both)
+        self.assertEqual(self.needs("rtl/a.sv", key="false"), [])
+        self.assertEqual(self.needs("notes.csv", "ci/x.yml"), [])
+        self.assertEqual(self.needs("a.txt", remove="a.sv"), both)  # a rename
+
+
 if __name__ == "__main__":
     unittest.main()
