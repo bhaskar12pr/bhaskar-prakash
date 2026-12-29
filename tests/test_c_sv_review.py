@@ -107,7 +107,7 @@ class ReviewTest(unittest.TestCase):
 
 
 class NeedsTest(unittest.TestCase):
-    def needs(self, *files, key="true"):
+    def needs(self, *files, key="true", remove=None):
         with tempfile.TemporaryDirectory() as d:
             def git(*args):
                 return subprocess.run(
@@ -115,8 +115,13 @@ class NeedsTest(unittest.TestCase):
                      "-c", "commit.gpgsign=false", *args],
                     cwd=d, check=True, capture_output=True, text=True).stdout.strip()
             git("init", "-q")
+            if remove:
+                pathlib.Path(d, remove).write_text("x")
+                git("add", ".")
             git("commit", "-q", "--allow-empty", "-m", "base")
             base = git("rev-parse", "HEAD")
+            if remove:
+                pathlib.Path(d, remove).unlink()
             for name in files:
                 path = pathlib.Path(d, name)
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -139,6 +144,7 @@ class NeedsTest(unittest.TestCase):
         self.assertEqual(self.needs("rtl/a.vh"), both)
         self.assertEqual(self.needs("rtl/a.sv", key="false"), [])
         self.assertEqual(self.needs("notes.csv", "ci/x.yml"), [])
+        self.assertEqual(self.needs("a.txt", remove="a.sv"), both)  # a rename
 
 
 if __name__ == "__main__":

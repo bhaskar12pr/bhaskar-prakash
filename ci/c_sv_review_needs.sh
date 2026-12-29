@@ -3,7 +3,8 @@
 # Reads HAS_KEY, BASE_SHA and HEAD_SHA. Writes to GITHUB_OUTPUT.
 set -euo pipefail
 
-files=$(git diff --name-only "$BASE_SHA...$HEAD_SHA")
+# --no-renames lists the old name of a renamed file as well as the new one.
+files=$(git diff --name-only --no-renames "$BASE_SHA...$HEAD_SHA")
 
 if ! grep -qE '\.(c|h|sv|svh|v|vh)$' <<<"$files"; then
   echo "No C, SystemVerilog or Verilog files changed. Nothing to review."
