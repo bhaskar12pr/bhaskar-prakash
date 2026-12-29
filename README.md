@@ -40,7 +40,7 @@ Setup: in **Settings > Secrets and variables > Actions**, add a repository secre
 
 - Each review is paid. It stops at about $2; change `C_SV_REVIEW_MAX_USD` in the
   workflow to raise or lower that.
-- Verilator is installed on the runner for SystemVerilog checks.
+- Verilator is installed on the runner when SystemVerilog or Verilog files change.
 - Pull requests from forks are not reviewed, because GitHub gives them no secrets.
 - Anyone with write access to this repo could change the workflow and read the API key,
   so give write access only to people you trust with it.

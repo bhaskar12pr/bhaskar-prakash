@@ -5,7 +5,14 @@ name: c-sv-reviewer
 
 on:
   pull_request:
-    paths: ["**.c", "**.h", "**.sv", "**.svh", "**.v", "**.vh"]
+    paths:
+      - "**.c"
+      - "**.h"
+      - "**.sv"
+      - "**.svh"
+      - "**.v"
+      - "**.vh"
+      - ".github/workflows/c-sv-review.yml"   # so changes to this file get a test run
 
 permissions:
   contents: read
@@ -22,17 +29,28 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v5
+      # Actions are locked to exact commits, because a version tag can be moved.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
           persist-credentials: false
+      - name: Decide what is needed
+        id: need
+        env:
+          HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bash ci/c_sv_review_needs.sh
       - name: Install Verilator
+        if: steps.need.outputs.verilator == 'true'
         continue-on-error: true   # the review still works without it
         run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends verilator
       - name: Install Claude Code
+        if: steps.need.outputs.review == 'true'
         run: npm install -g @anthropic-ai/claude-code@2.1.358
       - name: Review
+        if: steps.need.outputs.review == 'true'
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           REVIEW_TOKEN: ${{ github.token }}
@@ -41,7 +59,7 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           C_SV_REVIEW_MAX_USD: "2"   # spending limit for one review
         run: python3 ci/c_sv_review.py
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f   # v6
         if: always()
         with:
           name: c-sv-review
